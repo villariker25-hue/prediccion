@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicción · overlay</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap">
+<style>
+  :root { --c1: #9146ff; --c2: #ff4fd8; --k: 1; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: Poppins, system-ui, sans-serif; color: #fff;
+         display: flex; justify-content: center; padding-top: calc(var(--k) * 10px);
+         -webkit-font-smoothing: antialiased; }
+
+  .tarjeta { width: calc(var(--k) * 520px); padding: calc(var(--k) * 18px) calc(var(--k) * 20px);
+             border-radius: calc(var(--k) * 20px); background: rgba(16, 13, 24, .88);
+             box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.07);
+             text-align: center; opacity: 0; transform: translateY(-20px) scale(.96);
+             transition: opacity .45s, transform .45s cubic-bezier(.2,.9,.25,1.2); }
+  .tarjeta.visible { opacity: 1; transform: none; }
+
+  .titulo { font-size: calc(var(--k) * 26px); font-weight: 800; line-height: 1.15; }
+  .estado { margin-top: calc(var(--k) * 4px); font-size: calc(var(--k) * 15px); font-weight: 600;
+            color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+  .estado b { color: #fff; }
+
+  .escena { height: calc(var(--k) * 170px); display: flex; align-items: center; justify-content: center;
+            gap: calc(var(--k) * 34px); perspective: 900px; margin: calc(var(--k) * 6px) 0; }
+
+  /* ── Moneda ── */
+  .moneda { position: relative; width: calc(var(--k) * 120px); height: calc(var(--k) * 120px);
+            transform-style: preserve-3d; }
+  .moneda .cara-m { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden;
+                    display: grid; place-content: center; gap: 0;
+                    background: radial-gradient(circle at 35% 30%, #fff3b0, #f5c542 45%, #c98a12 100%);
+                    box-shadow: inset 0 0 0 calc(var(--k) * 7px) #e0a91f, inset 0 0 0 calc(var(--k) * 9px) #fff1a8;
+                    color: #6b4300; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+  .moneda .cara-m span { font-size: calc(var(--k) * 44px); line-height: 1; }
+  .moneda .cara-m small { font-size: calc(var(--k) * 15px); font-weight: 800; letter-spacing: 2px; }
+  .moneda .reverso { transform: rotateX(180deg); }
+
+  /* ── Dados ── */
+  .dado { position: relative; width: calc(var(--k) * 86px); height: calc(var(--k) * 86px);
+          transform-style: preserve-3d; }
+  .dado .lado { position: absolute; inset: 0; border-radius: calc(var(--k) * 14px);
+                background: linear-gradient(145deg, #ffffff, #e4e0ee);
+                box-shadow: inset 0 0 0 2px rgba(0,0,0,.08);
+                display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+                padding: calc(var(--k) * 13px); box-sizing: border-box; backface-visibility: hidden; }
+  .dado .lado i { width: calc(var(--k) * 15px); height: calc(var(--k) * 15px); border-radius: 50%;
+                  background: #1b1625; place-self: center; visibility: hidden; }
+  .dado .lado i.on { visibility: visible; }
+  .lado.l1 { transform: translateZ(calc(var(--k) * 43px)); }
+  .lado.l6 { transform: rotateY(180deg) translateZ(calc(var(--k) * 43px)); }
+  .lado.l3 { transform: rotateY(90deg) translateZ(calc(var(--k) * 43px)); }
+  .lado.l4 { transform: rotateY(-90deg) translateZ(calc(var(--k) * 43px)); }
+  .lado.l2 { transform: rotateX(90deg) translateZ(calc(var(--k) * 43px)); }
+  .lado.l5 { transform: rotateX(-90deg) translateZ(calc(var(--k) * 43px)); }
+
+  .espera { animation: espera 2.4s ease-in-out infinite; }
+  @keyframes espera { 50% { transform: translateY(calc(var(--k) * -8px)) rotateY(25deg) rotateX(10deg); } }
+
+  /* ── Apuestas ── */
+  .opciones { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--k) * 10px); }
+  .opcion { position: relative; border-radius: calc(var(--k) * 12px); overflow: hidden;
+            padding: calc(var(--k) * 8px) calc(var(--k) * 10px); background: rgba(255,255,255,.06);
+            transition: transform .4s, opacity .4s, box-shadow .4s; }
+  .opcion .relleno { position: absolute; inset: auto 0 0 0; height: 0%; opacity: .35;
+                     transition: height .8s cubic-bezier(.2,.9,.25,1); }
+  .opcion:nth-child(1) .relleno { background: var(--c1); }
+  .opcion:nth-child(2) .relleno { background: var(--c2); }
+  .opcion:nth-child(1) { box-shadow: inset 0 0 0 2px var(--c1); }
+  .opcion:nth-child(2) { box-shadow: inset 0 0 0 2px var(--c2); }
+  .opcion > * { position: relative; }
+  .opcion .nombre { font-size: calc(var(--k) * 19px); font-weight: 800; }
+  .opcion .datos { font-size: calc(var(--k) * 13px); color: rgba(255,255,255,.78);
+                   font-variant-numeric: tabular-nums; }
+  .opcion.pierde { opacity: .35; transform: scale(.95); }
+  .opcion.gana { transform: scale(1.05); }
+  .opcion.gana .relleno { height: 100% !important; opacity: .55; }
+
+  .banner { margin-top: calc(var(--k) * 12px); font-size: calc(var(--k) * 24px); font-weight: 800;
+            min-height: 1.3em; }
+  .banner:empty { display: none; }
+  .banner.sale { animation: sale .7s cubic-bezier(.2,.9,.25,1.4); }
+  @keyframes sale { from { transform: scale(.5); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="tarjeta" id="tarjeta">
+  <div class="titulo" id="titulo"></div>
+  <div class="estado" id="estado"></div>
+  <div class="escena" id="escena"></div>
+  <div class="opciones" id="opciones"></div>
+  <div class="banner" id="banner"></div>
+</div>
+
+<script src="comun.js?v=1"></script>
+<script>
+const $ = id => document.getElementById(id);
+const codigo = codigoDeUrl();
+const DURACION_TIRADA = 4600;     // ms de animación; el panel espera esto antes de resolver
+const MOSTRAR_RESULTADO = 14000;  // ms que se queda el resultado en pantalla
+
+let rondaPintada = null;          // id de la ronda que tiene montada la escena
+let tiradaHecha = null;           // id de la ronda cuya tirada ya se animó
+let estado = {};
+
+// Caras de un dado: qué casillas de la cuadrícula 3×3 llevan punto.
+const PUNTOS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+// Giro que deja cada cara mirando al frente.
+const GIRO = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+
+function crearDado() {
+  const d = document.createElement("div");
+  d.className = "dado espera";
+  for (let v = 1; v <= 6; v++) {
+    const lado = document.createElement("div");
+    lado.className = "lado l" + v;
+    for (let i = 0; i < 9; i++) {
+      const p = document.createElement("i");
+      if (PUNTOS[v].includes(i)) p.className = "on";
+      lado.appendChild(p);
+    }
+    d.appendChild(lado);
+  }
+  return d;
+}
+
+function crearMoneda() {
+  const m = document.createElement("div");
+  m.className = "moneda espera";
+  m.innerHTML = '<div class="cara-m"><span>♛</span><small>CARA</small></div>' +
+                '<div class="cara-m reverso"><span>✚</span><small>CRUZ</small></div>';
+  return m;
+}
+
+function montarEscena(r) {
+  const esc = $("escena");
+  esc.replaceChildren();
+  if (r.juego === "moneda") esc.appendChild(crearMoneda());
+  else for (let i = 0; i < (r.numDados || 1); i++) esc.appendChild(crearDado());
+}
+
+// Lanza la animación hasta el resultado. "ya" = ms que han pasado desde
+// que empezó (si el overlay se recarga a mitad, salta al final).
+function animarTirada(r, ya) {
+  const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--k")) || 1;
+  const piezas = [...$("escena").children];
+  const restante = Math.max(0, DURACION_TIRADA - ya);
+  piezas.forEach((el, i) => {
+    el.classList.remove("espera");
+    let fin;
+    if (r.juego === "moneda") {
+      fin = `rotateX(${360 * 7 + (r.tirada.lado ? 180 : 0)}deg)`;
+    } else {
+      const [gx, gy] = GIRO[r.tirada.dados[i]];
+      fin = `rotateX(${720 + 360 * i + gx}deg) rotateY(${1080 - 360 * i + gy}deg)`;
+    }
+    if (restante < 200) { el.style.transform = fin; return; }
+    const alto = -105 * k;
+    el.animate([
+      { transform: `translateY(0) rotateX(0deg) rotateY(0deg)` },
+      { transform: `translateY(${alto}px) ${fin.replace(/(\d+)deg/g, (m, n) => (n * .55) + "deg")}`, offset: .45 },
+      { transform: `translateY(0) ${fin}`, offset: .8 },
+      { transform: `translateY(${alto * .12}px) ${fin}`, offset: .9 },
+      { transform: `translateY(0) ${fin}` },
+    ], { duration: DURACION_TIRADA, easing: "cubic-bezier(.25,.6,.3,1)", fill: "forwards",
+         delay: i * 120 }).currentTime = ya;
+  });
+}
+
+function formatoPuntos(n) {
+  return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(".", ",") + "k" : String(n || 0);
+}
+
+let opcionesPintadas = "";
+function pintarOpciones(r) {
+  const clave = JSON.stringify([r.id, r.fase, r.apuestas, r.opciones]);
+  if (clave === opcionesPintadas) return;     // se llama cada 500 ms: no rehacer sin cambios
+  opcionesPintadas = clave;
+  const ap = r.apuestas || [];
+  const total = ap.reduce((s, a) => s + (a.puntos || 0), 0);
+  $("opciones").replaceChildren(...r.opciones.map((nombre, i) => {
+    const a = ap[i] || {};
+    const pct = total ? Math.round((a.puntos || 0) / total * 100) : 0;
+    const el = document.createElement("div");
+    el.className = "opcion";
+    if (r.fase === "resultado") el.classList.add(r.tirada.gana === i ? "gana" : "pierde");
+    el.innerHTML = `<div class="relleno" style="height:${pct}%"></div><div class="nombre"></div>
+      <div class="datos">${pct}% · ${formatoPuntos(a.puntos)} pts · ${a.usuarios || 0} 👤</div>`;
+    el.querySelector(".nombre").textContent = nombre;
+    return el;
+  }));
+}
+
+function textoResultado(r) {
+  const gana = r.opciones[r.tirada.gana];
+  if (r.juego === "moneda") return `¡Sale ${gana.toUpperCase()}!`;
+  const d = r.tirada.dados;
+  return d.length > 1 ? `${d.join(" + ")} = ${d.reduce((a, b) => a + b, 0)} → ¡${gana.toUpperCase()}!`
+                      : `Sale un ${d[0]} → ¡${gana.toUpperCase()}!`;
+}
+
+function pintar() {
+  const cfg = Object.assign({}, CFG_DEFECTO, estado.cfg);
+  const raiz = document.documentElement.style;
+  raiz.setProperty("--c1", cfg.c1);
+  raiz.setProperty("--c2", cfg.c2);
+  raiz.setProperty("--k", (cfg.escala || 100) / 100);
+
+  const r = estado.ronda;
+  const ahora = Date.now();
+  const visible = r && (r.fase === "abierta" || r.fase === "tirando" ||
+                        (r.fase === "resultado" && ahora - (r.resueltaEn || 0) < MOSTRAR_RESULTADO));
+  $("tarjeta").classList.toggle("visible", !!visible);
+  if (!r || !visible) return;
+
+  if (rondaPintada !== r.id) {
+    rondaPintada = r.id;
+    tiradaHecha = null;
+    montarEscena(r);
+    $("banner").textContent = "";
+  }
+  $("titulo").textContent = r.titulo;
+  pintarOpciones(r);
+
+  if (r.fase === "abierta") {
+    const s = Math.max(0, Math.ceil((r.fin - ahora) / 1000));
+    $("estado").innerHTML = s > 0
+      ? `Apuestas abiertas · <b>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</b>`
+      : "Apuestas cerradas…";
+  } else {
+    $("estado").textContent = r.fase === "tirando" ? "¡Tirando!" : "Resultado";
+  }
+
+  if ((r.fase === "tirando" || r.fase === "resultado") && r.tirada && tiradaHecha !== r.id) {
+    tiradaHecha = r.id;
+    animarTirada(r, Math.max(0, ahora - (r.tiradaEn || ahora)));
+  }
+  if (r.fase === "resultado" && !$("banner").textContent) {
+    $("banner").textContent = textoResultado(r);
+    $("banner").classList.remove("sale");
+    void $("banner").offsetWidth;
+    $("banner").classList.add("sale");
+  }
+}
+
+if (!codigo) {
+  document.body.innerHTML = '<div style="font:600 15px system-ui;color:#fff;background:#b3261e;padding:10px 14px;border-radius:10px">Falta el código del overlay: copia la URL desde el panel.</div>';
+} else {
+  escuchar(codigo, nuevo => { estado = nuevo; pintar(); });
+  setInterval(pintar, 500);       // cuenta atrás y ocultar al acabar
+}
+</script>
+</body>
+</html>

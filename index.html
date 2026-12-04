@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicciones automáticas</title>
+<style>
+  :root { --bg: #0f0e13; --tarjeta: #1a1822; --borde: #2c2938; --texto: #ece9f5; --suave: #a19cb2; --acento: #9146ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto); font: 16px/1.6 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  .sub { color: var(--suave); margin: 0 0 24px; }
+  ol { padding: 0; margin: 0; list-style: none; counter-reset: paso; display: grid; gap: 12px; }
+  li { counter-increment: paso; background: var(--tarjeta); border: 1px solid var(--borde);
+       border-radius: 14px; padding: 14px 16px 14px 56px; position: relative; }
+  li::before { content: counter(paso); position: absolute; left: 14px; top: 14px; width: 28px; height: 28px;
+               border-radius: 50%; background: var(--acento); color: #fff; font-weight: 700;
+               display: grid; place-items: center; font-size: 15px; }
+  li b { display: block; margin-bottom: 2px; }
+  li p { margin: 4px 0 0; color: var(--suave); font-size: 14.5px; }
+  kbd { background: #2a2636; border-radius: 5px; padding: 1px 6px; font-size: 13px; color: var(--texto); }
+  .boton { display: inline-block; margin: 26px 0 8px; background: var(--acento); color: #fff; text-decoration: none;
+           font-weight: 700; padding: 12px 20px; border-radius: 10px; }
+  .nota { color: var(--suave); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎲 Predicciones automáticas</h1>
+  <p class="sub">Cada 15 minutos más o menos sale una predicción de Twitch: cara o cruz, o par o impar con los dados.
+    El chat apuesta puntos del canal, en el stream se ve la tirada y la predicción se resuelve sola.</p>
+
+  <ol>
+    <li><b>Requisito</b>
+      <p>El canal tiene que ser afiliado o partner y tener activados los puntos del canal. Sin eso, Twitch no deja crear predicciones.</p></li>
+    <li><b>Abre el panel y mételo en OBS como dock</b>
+      <p>Pulsa el botón de abajo. Luego, en OBS: <kbd>Docks</kbd> → <kbd>Docks de navegador personalizados…</kbd>, nombre «Predicciones» y pega la
+        <b style="display:inline">URL de este panel</b> (la copias desde el propio panel, apartado «Overlay para OBS»).</p></li>
+    <li><b>Añade el overlay a la escena</b>
+      <p>En la escena: <kbd>+</kbd> → <kbd>Navegador</kbd>. Pega la <b style="display:inline">URL del overlay</b>, ancho 600 y alto 420.
+        Solo se ve mientras hay una predicción en marcha.</p></li>
+    <li><b>Prueba la animación</b>
+      <p>En el dock, «Probar animación» enseña una tirada de 10 segundos sin tocar Twitch. Sirve para colocar el overlay.</p></li>
+    <li><b>Conecta tu Twitch y listo</b>
+      <p>«Conectar con Twitch» con la cuenta del canal. Desde el dock cambias cada cuánto sale, cuánto tiempo hay para apostar, qué juego, los títulos y los colores.</p></li>
+  </ol>
+
+  <a class="boton" href="panel.html">Abrir mi panel</a>
+  <p class="nota">Las predicciones solo salen mientras el dock está abierto, es decir, con OBS abierto, y por defecto solo cuando el canal está en directo.
+    El resultado se decide al cerrar las apuestas, con un generador aleatorio, así que nadie puede saberlo antes.</p>
+</main>
+</body>
+</html>

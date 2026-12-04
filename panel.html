@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicciones · panel</title>
+<style>
+  :root {
+    --bg: #0f0e13; --tarjeta: #1a1822; --borde: #2c2938; --texto: #ece9f5;
+    --suave: #9a95ab; --acento: #9146ff; --ok: #3ccf7a; --mal: #ff5c6c; --aviso: #ffb547;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto);
+         font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 12px; display: grid; gap: 10px; }
+  h1 { font-size: 16px; margin: 2px 0; display: flex; align-items: center; gap: 8px; }
+  details, .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; }
+  .tarjeta { padding: 12px; display: grid; gap: 10px; }
+  summary { padding: 11px 12px; cursor: pointer; font-weight: 600; list-style: none;
+            display: flex; justify-content: space-between; }
+  summary::after { content: "▾"; color: var(--suave); }
+  details:not([open]) summary::after { content: "▸"; }
+  details > div { padding: 0 12px 12px; display: grid; gap: 10px; }
+  label { display: grid; gap: 4px; color: var(--suave); font-size: 12.5px; }
+  .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .fila > * { flex: 1 1 0; min-width: 0; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--texto); font-size: 13.5px; }
+  .check input { width: 17px; height: 17px; accent-color: var(--acento); flex: none; }
+  input[type=text], input[type=number], select {
+    width: 100%; background: #0c0b10; color: var(--texto); border: 1px solid var(--borde);
+    border-radius: 8px; padding: 8px 9px; font: inherit; }
+  input[type=color] { width: 100%; height: 36px; padding: 2px; background: #0c0b10;
+                      border: 1px solid var(--borde); border-radius: 8px; }
+  input[type=range] { width: 100%; accent-color: var(--acento); }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 9px 12px;
+           background: #2a2636; color: var(--texto); cursor: pointer; }
+  button:hover { filter: brightness(1.2); }
+  button:disabled { opacity: .45; cursor: default; filter: none; }
+  button.prim { background: var(--acento); color: #fff; }
+  button.peligro { background: transparent; border: 1px solid #5a2830; color: var(--mal); }
+  .ayuda { color: var(--suave); font-size: 12.5px; margin: 0; }
+  .estado { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--suave); flex: none; }
+  .punto.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .punto.mal { background: var(--mal); }
+  .punto.aviso { background: var(--aviso); }
+
+  .reloj { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .reloj small { display: block; font-size: 13px; font-weight: 600; color: var(--suave); }
+
+  .vista { border-radius: 10px; overflow: hidden; border: 1px solid var(--borde);
+           background: repeating-conic-gradient(#1d1b24 0 25%, #15141b 0 50%) 0 0 / 18px 18px; }
+  .vista iframe { display: block; width: 100%; height: 300px; border: 0; }
+  .url { display: flex; gap: 6px; }
+  .url input { font-size: 12px; color: var(--suave); }
+  .url button { flex: none; }
+
+  #historial { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  #historial li { display: flex; gap: 8px; align-items: center; font-size: 13px;
+                  background: #0c0b10; border-radius: 8px; padding: 6px 8px; }
+  #historial li span:first-child { color: var(--suave); font-variant-numeric: tabular-nums; flex: none; }
+  #historial li b { flex: 1; min-width: 0; }
+  .alerta { border-radius: 10px; padding: 10px 12px; font-size: 13px;
+            background: #3a2a10; border: 1px solid #6b4d1a; color: #ffd9a0; }
+  .alerta.mal { background: #3a1419; border-color: #6b2630; color: #ffc2c8; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎲 Predicciones <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
+
+  <div class="alerta" id="avisoSimulacion" hidden>
+    Modo simulación: no se toca Twitch. Las predicciones y las apuestas son de mentira.
+  </div>
+
+  <!-- Twitch -->
+  <section class="tarjeta">
+    <div class="fila" style="justify-content:space-between">
+      <span class="estado" style="flex:none"><i class="punto" id="ptoTw"></i><span id="txtTw">Sin conectar a Twitch</span></span>
+      <button class="prim" id="btnLogin" style="flex:none">Conectar con Twitch</button>
+      <button id="btnLogout" style="flex:none" hidden>Desconectar</button>
+    </div>
+    <p class="ayuda" id="ayudaTw">Entra con la cuenta del canal (afiliado o partner, con puntos del canal activados).</p>
+  </section>
+
+  <!-- Estado de la ronda -->
+  <section class="tarjeta">
+    <div class="fila" style="align-items:flex-start">
+      <div class="reloj"><small id="relojTxt">Próxima predicción</small><span id="reloj">—</span></div>
+      <label class="check" style="flex:none"><input type="checkbox" data-cfg="auto"> Automático</label>
+    </div>
+    <div class="fila">
+      <button id="btnMoneda">🪙 Lanzar moneda</button>
+      <button id="btnDados">🎲 Lanzar dados</button>
+    </div>
+    <button class="peligro" id="btnCancelar" hidden>Cancelar predicción (devuelve los puntos)</button>
+    <div class="alerta mal" id="error" hidden></div>
+    <p class="ayuda" id="mando"></p>
+    <button id="btnMando" hidden>Llevar el control desde este panel</button>
+  </section>
+
+  <!-- Configuración -->
+  <details>
+    <summary>Cada cuánto y cuánto dura</summary>
+    <div>
+      <div class="fila">
+        <label>Cada (minutos) <input type="number" data-cfg="intervalo" min="2" max="240"></label>
+        <label>± al azar (minutos) <input type="number" data-cfg="variacion" min="0" max="60"></label>
+      </div>
+      <label>Apuestas abiertas (segundos, 30–1800) <input type="number" data-cfg="ventana" min="30" max="1800"></label>
+      <label class="check"><input type="checkbox" data-cfg="soloEnDirecto"> Solo cuando el canal está en directo</label>
+    </div>
+  </details>
+
+  <details>
+    <summary>Juegos</summary>
+    <div>
+      <label>Qué se juega
+        <select data-cfg="juegos">
+          <option value="alternar">Alternar moneda y dados</option>
+          <option value="azar">Al azar</option>
+          <option value="moneda">Solo moneda (cara o cruz)</option>
+          <option value="dados">Solo dados (par o impar)</option>
+        </select>
+      </label>
+      <label>Dados
+        <select data-cfg="numDados">
+          <option value="1">1 dado (par o impar del número)</option>
+          <option value="2">2 dados (par o impar de la suma)</option>
+        </select>
+      </label>
+      <label>Título de la moneda (máx. 45) <input type="text" data-cfg="tituloMoneda" maxlength="45"></label>
+      <label>Título de los dados (máx. 45) <input type="text" data-cfg="tituloDados" maxlength="45"></label>
+    </div>
+  </details>
+
+  <details>
+    <summary>Diseño del overlay</summary>
+    <div>
+      <div class="fila">
+        <label>Color opción 1 <input type="color" data-cfg="c1"></label>
+        <label>Color opción 2 <input type="color" data-cfg="c2"></label>
+      </div>
+      <label>Tamaño <span id="escalaTxt"></span><input type="range" data-cfg="escala" min="50" max="180" step="5"></label>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Overlay para OBS</summary>
+    <div>
+      <div class="vista"><iframe id="vista" title="Vista previa del overlay"></iframe></div>
+      <button id="btnPrueba">Probar animación (sin tocar Twitch)</button>
+      <label>URL del overlay (Fuente → Navegador, 600 × 420)
+        <span class="url"><input type="text" id="urlOverlay" readonly><button data-copiar="urlOverlay">Copiar</button></span>
+      </label>
+      <label>URL de este panel (Docks → Docks de navegador personalizados)
+        <span class="url"><input type="text" id="urlPanel" readonly><button data-copiar="urlPanel">Copiar</button></span>
+      </label>
+      <p class="ayuda">El overlay solo aparece mientras hay una predicción; el resto del tiempo es invisible.</p>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Últimas tiradas</summary>
+    <div>
+      <ul id="historial"></ul>
+      <p class="ayuda" id="sinHistorial">Todavía no se ha tirado nada.</p>
+    </div>
+  </details>
+</main>
+
+<script src="comun.js?v=1"></script>
+<script>
+const $ = id => document.getElementById(id);
+const TW_SCOPE = "channel:manage:predictions";
+const URL_PANEL = urlBase() + "panel.html";
+const ESPERA_TIRADA = 5200;      // ms: lo que tarda la animación del overlay antes de resolver
+const VENTANA_PRUEBA = 10;       // s de "apuestas" en la prueba sin Twitch
+const SIMULAR = new URLSearchParams(location.search).get("simular") === "1";
+
+// ── Código del apartado y vuelta del login de Twitch ──
+const hash = new URLSearchParams(location.hash.slice(1));
+let codigo = codigoDeUrl();
+if (hash.get("access_token")) {
+  const esperado = sessionStorage.getItem("predic_estado");
+  if (esperado && esperado === hash.get("state")) {
+    localStorage.setItem("predic_tw", JSON.stringify({ token: hash.get("access_token") }));
+    codigo = (hash.get("state") || "").split(".")[0];
+  }
+  sessionStorage.removeItem("predic_estado");
+}
+codigo = codigo || localStorage.getItem("predic_codigo") || codigoNuevo();
+localStorage.setItem("predic_codigo", codigo);
+history.replaceState(null, "", URL_PANEL + "?c=" + codigo + (SIMULAR ? "&simular=1" : ""));
+
+$("urlOverlay").value = urlBase() + "overlay.html?c=" + codigo;
+$("urlPanel").value = URL_PANEL + "?c=" + codigo;
+$("vista").src = $("urlOverlay").value;
+$("avisoSimulacion").hidden = !SIMULAR;
+
+// ── Estado compartido (Firebase) ──
+let estado = {};
+let cargado = false;
+const cfg = () => Object.assign({}, CFG_DEFECTO, estado.cfg);
+
+escuchar(codigo, nuevo => {
+  estado = nuevo;
+  if (!cargado) {
+    cargado = true;
+    if (!estado.cfg) nube(codigo, "PATCH", "", { cfg: CFG_DEFECTO });
+  }
+  pintar();
+}, ok => {
+  $("ptoNube").className = "punto " + (ok ? "ok" : "mal");
+  $("txtNube").textContent = ok ? "Sincronizado" : "Sin conexión…";
+});
+
+function guardar(cambios) {
+  return nube(codigo, "PATCH", "", cambios).catch(() => {
+    $("txtNube").textContent = "No se pudo guardar";
+    $("ptoNube").className = "punto mal";
+  });
+}
+
+function mmss(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+function rondaEnCurso() {
+  const r = estado.ronda;
+  return r && (r.fase === "abierta" || r.fase === "tirando") ? r : null;
+}
+
+function pintar() {
+  const c = cfg(), r = rondaEnCurso(), ahora = Date.now();
+  for (const el of document.querySelectorAll("[data-cfg]")) {
+    if (el === document.activeElement) continue;
+    const v = c[el.dataset.cfg];
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+  }
+  $("escalaTxt").textContent = c.escala + "%";
+
+  if (r && r.fase === "abierta") {
+    $("relojTxt").textContent = `${r.titulo} · apuestas abiertas`;
+    $("reloj").textContent = mmss(r.fin - ahora);
+  } else if (r) {
+    $("relojTxt").textContent = r.titulo;
+    $("reloj").textContent = "¡Tirando!";
+  } else if (!c.auto) {
+    $("relojTxt").textContent = "Automático apagado";
+    $("reloj").textContent = "—";
+  } else if (aviso) {
+    $("relojTxt").textContent = aviso;
+    $("reloj").textContent = estado.proxima ? mmss(estado.proxima - ahora) : "—";
+  } else {
+    $("relojTxt").textContent = "Próxima predicción en";
+    $("reloj").textContent = estado.proxima ? mmss(estado.proxima - ahora) : "—";
+  }
+  const puede = soyJefe() && (tw || SIMULAR);
+  $("btnMoneda").disabled = $("btnDados").disabled = !!r || !puede || ocupado;
+  $("btnCancelar").hidden = !(r && r.fase === "abierta" && puede);
+
+  const m = estado.mando;
+  $("btnMando").hidden = soyJefe() || !(tw || SIMULAR);
+  $("mando").textContent = !(tw || SIMULAR) ? ""
+    : soyJefe() ? "Este panel lleva el control de las predicciones."
+    : `Hay otro panel abierto que lleva el control (visto hace ${Math.round((ahora - m.t) / 1000)} s).`;
+
+  const lista = Object.values(estado.historial || {}).sort((a, b) => b.t - a.t).slice(0, 10);
+  $("sinHistorial").hidden = lista.length > 0;
+  $("historial").replaceChildren(...lista.map(h => {
+    const li = document.createElement("li");
+    const hora = new Date(h.t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    const detalle = h.juego === "moneda" ? "🪙" : "🎲 " + h.dados.join("+");
+    li.innerHTML = `<span>${hora}</span><b></b><span>${detalle}${h.prueba ? " · prueba" : ""}${h.puntos ? " · " + h.puntos + " pts" : ""}</span>`;
+    li.querySelector("b").textContent = h.cancelada ? "Cancelada" : "Gana " + h.gana;
+    return li;
+  }));
+}
+
+// Controles de configuración → Firebase
+const esperaTexto = {};
+for (const el of document.querySelectorAll("[data-cfg]")) {
+  const clave = el.dataset.cfg;
+  const leer = () => el.type === "checkbox" ? el.checked
+                   : el.type === "number" || el.type === "range" || clave === "numDados" ? Number(el.value) || 0
+                   : el.value;
+  const enviar = () => {
+    let v = leer();
+    if (clave === "ventana") v = Math.min(1800, Math.max(30, v));
+    if (clave === "intervalo") v = Math.max(2, v);
+    const cambios = { ["cfg/" + clave]: v };
+    // Si cambia el ritmo o se enciende el automático, se recalcula la próxima.
+    if (["intervalo", "variacion", "auto"].includes(clave)) cambios.proxima = calcularProxima(Object.assign(cfg(), { [clave]: v }));
+    guardar(cambios);
+  };
+  el.addEventListener("change", enviar);
+  el.addEventListener("input", () => {
+    if (el.type === "checkbox" || el.tagName === "SELECT") return;
+    clearTimeout(esperaTexto[clave]);
+    esperaTexto[clave] = setTimeout(enviar, 400);
+  });
+}
+
+for (const b of document.querySelectorAll("[data-copiar]")) {
+  b.onclick = async () => {
+    const campo = $(b.dataset.copiar);
+    try { await navigator.clipboard.writeText(campo.value); }
+    catch { campo.select(); document.execCommand("copy"); }
+    b.textContent = "¡Copiada!";
+    setTimeout(() => b.textContent = "Copiar", 1500);
+  };
+}
+
+// ── Un solo panel manda ──
+// Si el panel está abierto en OBS y en el navegador a la vez, solo uno
+// crea y resuelve predicciones: el que renueva "mando" cada pocos segundos.
+const miId = codigoNuevo();
+function soyJefe() {
+  const m = estado.mando;
+  return !m || m.id === miId || Date.now() - m.t > 20000;
+}
+let ultimoLatido = 0;
+function latir() {
+  if (!(tw || SIMULAR) || !soyJefe() || Date.now() - ultimoLatido < 5000) return;
+  ultimoLatido = Date.now();
+  guardar({ mando: { id: miId, t: ultimoLatido } });
+}
+$("btnMando").onclick = () => { ultimoLatido = Date.now(); guardar({ mando: { id: miId, t: ultimoLatido } }); };
+
+// ── Twitch ──
+let tw = SIMULAR ? null : JSON.parse(localStorage.getItem("predic_tw") || "null");
+
+function estadoTw(clase, texto, ayuda) {
+  $("ptoTw").className = "punto " + clase;
+  $("txtTw").textContent = texto;
+  if (ayuda !== undefined) $("ayudaTw").textContent = ayuda;
+  $("btnLogin").hidden = !!tw || SIMULAR;
+  $("btnLogout").hidden = !tw;
+}
+
+$("btnLogin").onclick = () => {
+  const estadoOauth = codigo + "." + codigoNuevo();
+  sessionStorage.setItem("predic_estado", estadoOauth);
+  location.href = "https://id.twitch.tv/oauth2/authorize?" + new URLSearchParams({
+    client_id: TWITCH_CLIENT_ID, redirect_uri: URL_PANEL, response_type: "token",
+    scope: TW_SCOPE, state: estadoOauth, force_verify: "true",
+  });
+};
+$("btnLogout").onclick = () => {
+  if (!confirm("¿Desconectar Twitch? Dejarán de lanzarse predicciones.")) return;
+  if (tw) fetch("https://id.twitch.tv/oauth2/revoke", { method: "POST",
+    body: new URLSearchParams({ client_id: TWITCH_CLIENT_ID, token: tw.token }) }).catch(() => {});
+  cerrarSesionTw("Sin conectar a Twitch");
+};
+
+function cerrarSesionTw(texto, ayuda) {
+  tw = null;
+  localStorage.removeItem("predic_tw");
+  estadoTw(texto === "Sin conectar a Twitch" ? "" : "mal", texto,
+           ayuda || "Entra con la cuenta del canal (afiliado o partner, con puntos del canal activados).");
+}
+
+async function helix(ruta, opciones = {}) {
+  if (SIMULAR) return simulado(ruta, opciones);
+  const r = await fetch("https://api.twitch.tv/helix/" + ruta, Object.assign({}, opciones, {
+    headers: { "Authorization": "Bearer " + tw.token, "Client-Id": TWITCH_CLIENT_ID,
+               "Content-Type": "application/json" },
+  }));
+  if (r.status === 401) { cerrarSesionTw("Sesión de Twitch caducada", "Vuelve a darle a «Conectar con Twitch»."); throw new Error("sesión caducada"); }
+  const datos = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(datos.message || "Twitch " + r.status);
+  return datos;
+}
+
+async function validar() {
+  if (!tw) return false;
+  const r = await fetch("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: "OAuth " + tw.token } });
+  if (!r.ok) { cerrarSesionTw("Sesión de Twitch caducada", "Vuelve a darle a «Conectar con Twitch»."); return false; }
+  const v = await r.json();
+  if (!(v.scopes || []).includes(TW_SCOPE)) { cerrarSesionTw("Faltan permisos", "Vuelve a conectar y acepta los permisos."); return false; }
+  tw = Object.assign(tw, { id: v.user_id, login: v.login });
+  localStorage.setItem("predic_tw", JSON.stringify(tw));
+  estadoTw("ok", "Conectado como " + tw.login, "Deja este panel abierto (como dock de OBS) para que las predicciones salgan solas.");
+  return true;
+}
+
+// Twitch de mentira para ?simular=1: mismas respuestas que la API real.
+const sim = {};
+function simulado(ruta, op) {
+  const cuerpo = op.body ? JSON.parse(op.body) : {};
+  if (ruta.startsWith("streams")) return { data: [{ type: "live" }] };
+  if (ruta.startsWith("predictions") && op.method === "POST") {
+    const id = "sim-" + codigoNuevo();
+    sim[id] = { id, status: "ACTIVE", creado: Date.now(),
+                outcomes: cuerpo.outcomes.map((o, i) => ({ id: id + "-" + i, title: o.title, channel_points: 0, users: 0 })) };
+    return { data: [sim[id]] };
+  }
+  if (ruta.startsWith("predictions") && op.method === "PATCH") {
+    Object.assign(sim[cuerpo.id] || {}, { status: cuerpo.status });
+    return { data: [sim[cuerpo.id]] };
+  }
+  const id = new URLSearchParams(ruta.split("?")[1]).get("id");
+  const p = sim[id];
+  if (p && p.status === "ACTIVE") for (const o of p.outcomes) {
+    const nuevos = azar(4);
+    o.users += nuevos;
+    o.channel_points += nuevos * (50 + azar(950));
+  }
+  return { data: p ? [p] : [] };
+}
+
+// ── Ciclo de las predicciones ──
+let ocupado = false;
+let aviso = "";               // por qué está esperando (p. ej. canal sin directo)
+let ultimaConsulta = 0;
+
+function calcularProxima(c = cfg()) {
+  const var_ = (c.variacion || 0) * 60000;
+  return Date.now() + c.intervalo * 60000 + (var_ ? azar(2 * var_ + 1) - var_ : 0);
+}
+
+function elegirJuego(c) {
+  if (c.juegos === "moneda" || c.juegos === "dados") return c.juegos;
+  if (c.juegos === "azar") return azar(2) ? "dados" : "moneda";
+  return estado.ultimoJuego === "moneda" ? "dados" : "moneda";
+}
+
+function mostrarError(texto) {
+  $("error").hidden = !texto;
+  $("error").textContent = texto || "";
+}
+
+async function lanzar(juego, prueba = false) {
+  const c = cfg();
+  prueba = prueba || SIMULAR;
+  if (!prueba && c.soloEnDirecto) {
+    const s = await helix("streams?user_id=" + tw.id);
+    if (!s.data.length) {
+      aviso = "Canal sin directo: espera";
+      await guardar({ proxima: Date.now() + 60000 });
+      return;
+    }
+  }
+  aviso = "";
+  juego = juego || elegirJuego(c);
+  const opciones = OPCIONES[juego];
+  const titulo = (juego === "moneda" ? c.tituloMoneda : c.tituloDados).slice(0, 45) || "¿Quién acierta?";
+  const ventana = prueba && !SIMULAR ? VENTANA_PRUEBA : c.ventana;
+  let id = "prueba-" + codigoNuevo(), ids = opciones.map((_, i) => id + "-" + i);
+  if (!prueba || SIMULAR) {
+    const p = (await helix("predictions", { method: "POST", body: JSON.stringify({
+      broadcaster_id: tw ? tw.id : "sim", title: titulo, prediction_window: ventana,
+      outcomes: opciones.map(title => ({ title })),
+    }) })).data[0];
+    id = p.id;
+    ids = p.outcomes.map(o => o.id);
+  }
+  await guardar({
+    ronda: { id, juego, titulo, opciones, ids, prueba: prueba && !SIMULAR, numDados: c.numDados,
+             fase: "abierta", inicio: Date.now(), fin: Date.now() + ventana * 1000,
+             apuestas: opciones.map(() => ({ puntos: 0, usuarios: 0 })) },
+    ultimoJuego: juego,
+  });
+  mostrarError("");
+}
+
+async function actualizarApuestas(r) {
+  if (r.prueba) return;
+  const p = (await helix("predictions?broadcaster_id=" + (tw ? tw.id : "sim") + "&id=" + r.id)).data[0];
+  if (!p) return;
+  if (p.status === "CANCELED") {        // la cancelaron a mano desde Twitch
+    await terminar(r, { cancelada: true });
+    return;
+  }
+  const apuestas = p.outcomes.map(o => ({ puntos: o.channel_points || 0, usuarios: o.users || 0 }));
+  if (JSON.stringify(apuestas) !== JSON.stringify(r.apuestas)) await guardar({ "ronda/apuestas": apuestas });
+}
+
+async function tirar(r) {
+  if (!r.prueba) {
+    try {
+      await helix("predictions", { method: "PATCH", body: JSON.stringify({
+        broadcaster_id: tw ? tw.id : "sim", id: r.id, status: "LOCKED" }) });
+    } catch (e) { /* Twitch ya la había cerrado sola al acabar el tiempo */ }
+    await actualizarApuestas(r);
+    if (!rondaEnCurso()) return;        // estaba cancelada
+  }
+  // El resultado se decide ahora, con las apuestas ya cerradas.
+  let tirada;
+  if (r.juego === "moneda") {
+    const lado = azar(2);
+    tirada = { lado, gana: lado };
+  } else {
+    const dados = Array.from({ length: r.numDados || 1 }, () => 1 + azar(6));
+    const suma = dados.reduce((a, b) => a + b, 0);
+    tirada = { dados, gana: suma % 2 === 0 ? 0 : 1 };   // opción 0 = Par
+  }
+  await guardar({ "ronda/fase": "tirando", "ronda/tirada": tirada, "ronda/tiradaEn": Date.now() });
+}
+
+async function resolver(r) {
+  let fallo = "";
+  if (!r.prueba) {
+    try {
+      await helix("predictions", { method: "PATCH", body: JSON.stringify({
+        broadcaster_id: tw ? tw.id : "sim", id: r.id, status: "RESOLVED",
+        winning_outcome_id: r.ids[r.tirada.gana] }) });
+    } catch (e) {
+      fallo = "No se pudo resolver en Twitch: " + e.message + ". Resuélvela a mano desde el chat.";
+    }
+  }
+  await terminar(r, {});
+  mostrarError(fallo);
+}
+
+async function terminar(r, { cancelada = false }) {
+  const puntos = (r.apuestas || []).reduce((s, a) => s + (a.puntos || 0), 0);
+  const cambios = {
+    "ronda/fase": cancelada ? "cancelada" : "resultado",
+    "ronda/resueltaEn": Date.now(),
+    ["historial/" + Date.now()]: {
+      t: Date.now(), juego: r.juego, prueba: !!r.prueba, cancelada, puntos,
+      gana: cancelada ? null : r.opciones[r.tirada.gana],
+      dados: (r.tirada && r.tirada.dados) || [],
+    },
+  };
+  if (!r.prueba || !estado.proxima || estado.proxima < Date.now()) cambios.proxima = calcularProxima();
+  await guardar(cambios);
+}
+
+$("btnMoneda").onclick = () => paso(() => lanzar("moneda"));
+$("btnDados").onclick = () => paso(() => lanzar("dados"));
+$("btnPrueba").onclick = () => {
+  if (rondaEnCurso()) return alert("Ya hay una predicción en marcha.");
+  paso(() => lanzar(elegirJuego(cfg()), true));
+};
+$("btnCancelar").onclick = () => {
+  const r = rondaEnCurso();
+  if (!r || !confirm("¿Cancelar la predicción? Twitch devuelve los puntos a todos.")) return;
+  paso(async () => {
+    if (!r.prueba) await helix("predictions", { method: "PATCH", body: JSON.stringify({
+      broadcaster_id: tw ? tw.id : "sim", id: r.id, status: "CANCELED" }) });
+    await terminar(r, { cancelada: true });
+  });
+};
+
+// Ejecuta un paso del ciclo sin solapar con otro y mostrando el error si falla.
+async function paso(fn) {
+  if (ocupado) return;
+  ocupado = true;
+  try { await fn(); }
+  catch (e) {
+    const texto = String(e.message || e);
+    mostrarError(/active prediction|already/i.test(texto)
+      ? "Ya hay una predicción abierta en el canal. Se volverá a intentar en 1 minuto."
+      : "Error de Twitch: " + texto);
+    await guardar({ proxima: Date.now() + 60000 });
+  } finally { ocupado = false; pintar(); }
+}
+
+function tic() {
+  pintar();
+  if (!cargado || !soyJefe()) return;
+  const r = rondaEnCurso(), c = cfg(), ahora = Date.now();
+  const conTwitch = !!(tw && tw.id) || SIMULAR;
+  latir();
+  if (r && r.prueba) {                  // la prueba funciona aunque no haya Twitch
+    if (r.fase === "abierta" && ahora >= r.fin) paso(() => tirar(r));
+    else if (r.fase === "tirando" && ahora >= r.tiradaEn + ESPERA_TIRADA) paso(() => resolver(r));
+    return;
+  }
+  if (!conTwitch) return;
+  if (r && r.fase === "abierta") {
+    if (ahora >= r.fin + 1500) paso(() => tirar(r));
+    else if (ahora - ultimaConsulta > 5000) { ultimaConsulta = ahora; paso(() => actualizarApuestas(r)); }
+  } else if (r && r.fase === "tirando") {
+    if (ahora >= r.tiradaEn + ESPERA_TIRADA) paso(() => resolver(r));
+  } else if (c.auto) {
+    if (!estado.proxima) guardar({ proxima: calcularProxima() });
+    else if (ahora >= estado.proxima) paso(() => lanzar());
+  }
+}
+
+(async () => {
+  if (SIMULAR) estadoTw("ok", "Simulación (sin Twitch)", "Todo funciona igual, pero sin crear predicciones de verdad.");
+  else if (!tw) estadoTw("", "Sin conectar a Twitch");
+  else {
+    estadoTw("aviso", "Comprobando sesión de Twitch…");
+    if (await validar()) setInterval(validar, 60 * 60 * 1000);   // Twitch pide validar cada hora
+  }
+  setInterval(tic, 1000);
+})();
+
+window.__predic = { get estado() { return estado; }, lanzar, paso };
+</script>
+</body>
+</html>
