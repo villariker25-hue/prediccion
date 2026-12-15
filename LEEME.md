@@ -22,8 +22,9 @@ Cada X minutos (15 por defecto, con ± al azar) se crea una predicción nativa d
 ## Puesta en marcha
 
 1. Publicado en GitHub Pages: repo `villariker25-hue/prediccion`.
-2. En https://dev.twitch.tv/console/apps, en la misma app del sub goal (Client ID `8uyxn74…`), **añadir la URL de redirección**
-   `https://villariker25-hue.github.io/prediccion/panel.html` y guardar.
+2. En Twitch no hay que registrar nada más: usa la app del sub goal y su misma URL de redirección
+   (`.../subgoal/panel.html`). Ese panel reconoce el login de predicciones (`state` que empieza por `predic-`) y lo reenvía aquí.
+   Por eso los dos repos tienen que seguir publicados en el mismo dominio.
 3. Mandar `https://villariker25-hue.github.io/prediccion/` al streamer.
 
 Al cambiar `comun.js`, sube el `?v=` de su `<script>` en panel.html y overlay.html para que OBS no use la versión en caché.

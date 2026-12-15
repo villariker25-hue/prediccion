@@ -1,7 +1,8 @@
 // ── Configuración ─────────────────────────────────────────────
-// Misma app de Twitch que el sub goal. En https://dev.twitch.tv/console/apps
-// hay que añadir la URL de redirección de este panel (ver LEEME.md).
+// Misma app de Twitch que el sub goal, y también su URL de redirección: el
+// panel del sub goal nos reenvía el login cuando el state empieza por "predic-".
 const TWITCH_CLIENT_ID = "8uyxn74nabezc8vh2wku7g221rlydb";
+const TWITCH_REDIRECT  = "https://villariker25-hue.github.io/subgoal/panel.html";
 
 // Firebase: misma base que gastos-casa y el sub goal, apartado propio por
 // código (hogares/predic-<código>). Solo guarda la ronda en curso, la

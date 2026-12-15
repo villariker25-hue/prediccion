@@ -170,7 +170,7 @@
   </details>
 </main>
 
-<script src="comun.js?v=1"></script>
+<script src="comun.js?v=2"></script>
 <script>
 const $ = id => document.getElementById(id);
 const TW_SCOPE = "channel:manage:predictions";
@@ -186,7 +186,7 @@ if (hash.get("access_token")) {
   const esperado = sessionStorage.getItem("predic_estado");
   if (esperado && esperado === hash.get("state")) {
     localStorage.setItem("predic_tw", JSON.stringify({ token: hash.get("access_token") }));
-    codigo = (hash.get("state") || "").split(".")[0];
+    codigo = hash.get("state").replace("predic-", "").split(".")[0];
   }
   sessionStorage.removeItem("predic_estado");
 }
@@ -343,10 +343,10 @@ function estadoTw(clase, texto, ayuda) {
 }
 
 $("btnLogin").onclick = () => {
-  const estadoOauth = codigo + "." + codigoNuevo();
+  const estadoOauth = "predic-" + codigo + "." + codigoNuevo();
   sessionStorage.setItem("predic_estado", estadoOauth);
   location.href = "https://id.twitch.tv/oauth2/authorize?" + new URLSearchParams({
-    client_id: TWITCH_CLIENT_ID, redirect_uri: URL_PANEL, response_type: "token",
+    client_id: TWITCH_CLIENT_ID, redirect_uri: TWITCH_REDIRECT, response_type: "token",
     scope: TW_SCOPE, state: estadoOauth, force_verify: "true",
   });
 };
