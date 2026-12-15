@@ -55,6 +55,19 @@ function azar(n) {
   return caja[0] % n;
 }
 
+// Como setInterval, pero el reloj va en un worker: con la ventana tapada o
+// minimizada, Chrome frena los de la página hasta una vez por minuto.
+function cadaRato(ms, fn) {
+  try {
+    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: "text/javascript" }));
+    const w = new Worker(url);
+    let alternativa = null;
+    w.onmessage = fn;
+    w.onerror = () => { alternativa = alternativa || setInterval(fn, ms); };
+    return w;
+  } catch { return setInterval(fn, ms); }
+}
+
 // ── Firebase por REST (sesión anónima) ───────────────────────
 async function tokenFirebase(forzar = false) {
   const guardado = JSON.parse(localStorage.getItem("predic_fb") || "null");
