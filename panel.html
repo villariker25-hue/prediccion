@@ -68,7 +68,7 @@
 </head>
 <body>
 <main>
-  <h1>🎲 Predicciones <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
+  <h1>🎲 Predicciones <small style="color:var(--suave);font-weight:400">v3</small> <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
 
   <div class="alerta" id="avisoSimulacion" hidden>
     Modo simulación: no se toca Twitch. Las predicciones y las apuestas son de mentira.
@@ -181,14 +181,15 @@ const SIMULAR = new URLSearchParams(location.search).get("simular") === "1";
 
 // ── Código del apartado y vuelta del login de Twitch ──
 const hash = new URLSearchParams(location.hash.slice(1));
+const errorLogin = hash.get("error") || new URLSearchParams(location.search).get("error") || "";
 let codigo = codigoDeUrl();
 if (hash.get("access_token")) {
-  const esperado = sessionStorage.getItem("predic_estado");
+  const esperado = localStorage.getItem("predic_estado");
   if (esperado && esperado === hash.get("state")) {
     localStorage.setItem("predic_tw", JSON.stringify({ token: hash.get("access_token") }));
     codigo = hash.get("state").replace("predic-", "").split(".")[0];
   }
-  sessionStorage.removeItem("predic_estado");
+  localStorage.removeItem("predic_estado");
 }
 codigo = codigo || localStorage.getItem("predic_codigo") || codigoNuevo();
 localStorage.setItem("predic_codigo", codigo);
@@ -342,9 +343,14 @@ function estadoTw(clase, texto, ayuda) {
   $("btnLogout").hidden = !tw;
 }
 
-$("btnLogin").onclick = () => {
+$("btnLogin").onclick = async () => {
+  $("btnLogin").disabled = true;
+  // El login vuelve por el panel del sub goal: refrescamos su copia en caché,
+  // porque una versión antigua no sabría reenviarlo aquí.
+  try { await fetch(TWITCH_REDIRECT, { cache: "reload" }); } catch { /* seguimos igual */ }
   const estadoOauth = "predic-" + codigo + "." + codigoNuevo();
-  sessionStorage.setItem("predic_estado", estadoOauth);
+  localStorage.setItem("predic_estado", estadoOauth);
+  localStorage.setItem("predic_login", Date.now());
   location.href = "https://id.twitch.tv/oauth2/authorize?" + new URLSearchParams({
     client_id: TWITCH_CLIENT_ID, redirect_uri: TWITCH_REDIRECT, response_type: "token",
     scope: TW_SCOPE, state: estadoOauth, force_verify: "true",
@@ -587,6 +593,9 @@ function tic() {
 
 (async () => {
   if (SIMULAR) estadoTw("ok", "Simulación (sin Twitch)", "Todo funciona igual, pero sin crear predicciones de verdad.");
+  else if (!tw && errorLogin) estadoTw("mal", "No se completó la conexión",
+    errorLogin === "access_denied" ? "Has cancelado el permiso en Twitch. Vuelve a darle a «Conectar con Twitch»."
+      : "Vuelve a darle a «Conectar con Twitch». (Twitch dice: " + errorLogin + ")");
   else if (!tw) estadoTw("", "Sin conectar a Twitch");
   else {
     estadoTw("aviso", "Comprobando sesión de Twitch…");
