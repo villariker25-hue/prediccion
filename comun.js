@@ -23,6 +23,16 @@ const CFG_DEFECTO = {
   c1: "#9146ff",
   c2: "#ff4fd8",
   escala: 100,
+  volumen: 70,           // sonido de la moneda y los dados (0 = apagado)
+};
+
+// Guion de cada tirada, en segundos. Lo siguen a la vez la animación y el sonido.
+// botes = [momento, fuerza del golpe].
+const TIRADA = {
+  moneda: { lanza: .35, vueltas: 13, suelo: 2.3, botes: [[2.3, 1], [2.72, .55], [2.96, .3], [3.08, .18]],
+            asienta: 3.1, quieta: 3.72, levanta: 3.85, fin: 4.5 },
+  dados:  { lanza: .4, retraso: .17, botes: [[1.0, 1], [1.55, .65], [1.93, .42], [2.2, .26], [2.38, .15], [2.5, .08]],
+            levanta: 3.2, fin: 4.0 },
 };
 
 // Las dos opciones de cada juego, en el orden en que se crean en Twitch.
@@ -97,8 +107,8 @@ async function nube(codigo, metodo, sub = "", cuerpo = null, reintento = false) 
 // Escucha en directo el apartado (streaming REST con EventSource).
 // alCambiar(estado) se llama con el estado completo tras cada cambio.
 function escuchar(codigo, alCambiar, alEstado = () => {}) {
-  let estado = {};
-  let fuente = null;
+  let estado = {}, fuente = null, turno = 0;
+  let ultimaSenal = Date.now(), abiertaEn = 0;
 
   function aplicar(ruta, datos, esPatch) {
     if (esPatch) {                 // un patch son varios "put" bajo la ruta
@@ -107,7 +117,7 @@ function escuchar(codigo, alCambiar, alEstado = () => {}) {
     }
     const partes = ruta.split("/").filter(Boolean);
     if (!partes.length) { estado = datos || {}; return; }
-    let nodo = estado = estado || {};
+    let nodo = estado;
     for (const p of partes.slice(0, -1)) nodo = nodo[p] = (nodo[p] && typeof nodo[p] === "object") ? nodo[p] : {};
     const ult = partes[partes.length - 1];
     if (datos === null) delete nodo[ult];
@@ -115,23 +125,34 @@ function escuchar(codigo, alCambiar, alEstado = () => {}) {
   }
 
   async function abrir(forzar) {
+    const mio = ++turno;
+    ultimaSenal = abiertaEn = Date.now();
     if (fuente) fuente.close();
-    const t = await tokenFirebase(forzar);
-    fuente = new EventSource(`${FB_DB}/hogares/predic-${codigo}.json?auth=${t}`);
-    fuente.onopen = () => alEstado(true);
-    fuente.onerror = () => alEstado(false);
+    let t;
+    try { t = await tokenFirebase(forzar); } catch { return alEstado(false); }    // lo reintenta el vigilante
+    if (mio !== turno) return;
+    const f = fuente = new EventSource(`${FB_DB}/hogares/predic-${codigo}.json?auth=${t}`);
+    f.onopen = () => { ultimaSenal = Date.now(); alEstado(true); };
+    f.onerror = () => alEstado(false);
+    f.addEventListener("keep-alive", () => ultimaSenal = Date.now());
     for (const tipo of ["put", "patch"]) {
-      fuente.addEventListener(tipo, e => {
+      f.addEventListener(tipo, e => {
+        ultimaSenal = Date.now();
         const m = JSON.parse(e.data);
         aplicar(m.path, m.data, tipo === "patch");
-        alCambiar(estado || {});
+        alCambiar(estado);
       });
     }
-    fuente.addEventListener("auth_revoked", () => abrir(true));
-    fuente.addEventListener("cancel", () => setTimeout(() => abrir(true), 2000));
+    f.addEventListener("auth_revoked", () => abrir(true));
+    f.addEventListener("cancel", () => { ultimaSenal = 0; });
   }
 
-  abrir(false).catch(() => setTimeout(() => abrir(true), 5000));
-  // El token anónimo dura 1 h: reabrimos antes de que caduque.
-  setInterval(() => abrir(true), 50 * 60 * 1000);
+  abrir(false);
+  // Vigilante: Firebase da señales cada 30 s. Si calla (wifi caído, PC suspendido),
+  // se abre de nuevo. Y cada 50 min se renueva, porque el token dura 1 h.
+  cadaRato(5000, () => {
+    const callada = Date.now() - ultimaSenal > 75000, cerrada = !fuente || fuente.readyState === 2;
+    if (Date.now() - abiertaEn > 50 * 60 * 1000) abrir(true);
+    else if (callada || (cerrada && Date.now() - abiertaEn > 10000)) abrir(cerrada);
+  });
 }

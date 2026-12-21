@@ -34,21 +34,23 @@
   <ol>
     <li><b>Requisito</b>
       <p>El canal tiene que ser afiliado o partner y tener activados los puntos del canal. Sin eso, Twitch no deja crear predicciones.</p></li>
-    <li><b>Abre el panel y mételo en OBS como dock</b>
-      <p>Pulsa el botón de abajo. Luego, en OBS: <kbd>Docks</kbd> → <kbd>Docks de navegador personalizados…</kbd>, nombre «Predicciones» y pega la
-        <b style="display:inline">URL de este panel</b> (la copias desde el propio panel, apartado «Overlay para OBS»).</p></li>
-    <li><b>Añade el overlay a la escena</b>
-      <p>En la escena: <kbd>+</kbd> → <kbd>Navegador</kbd>. Pega la <b style="display:inline">URL del overlay</b>, ancho 600 y alto 420.
-        Solo se ve mientras hay una predicción en marcha.</p></li>
+    <li><b>Abre el panel y conecta tu Twitch</b>
+      <p>Pulsa el botón de abajo y luego «Conectar con Twitch», con la cuenta del canal.</p></li>
+    <li><b>Pon el overlay en OBS</b>
+      <p>En el panel, copia la <b style="display:inline">URL del overlay</b>. En la escena: <kbd>+</kbd> → <kbd>Navegador</kbd>, pégala, ancho 600 y alto 420.
+        Deja <b style="display:inline">sin marcar</b> «Apagar la fuente cuando no esté visible»: es el overlay quien lanza las predicciones.
+        Si usas varias escenas, añade la misma fuente ya existente en vez de crear otra.</p></li>
     <li><b>Prueba la animación</b>
-      <p>En el dock, «Probar animación» enseña una tirada de 10 segundos sin tocar Twitch. Sirve para colocar el overlay.</p></li>
-    <li><b>Conecta tu Twitch y listo</b>
-      <p>«Conectar con Twitch» con la cuenta del canal. Desde el dock cambias cada cuánto sale, cuánto tiempo hay para apostar, qué juego, los títulos y los colores.</p></li>
+      <p>En el panel, «Probar animación» enseña una tirada de 10 segundos sin tocar Twitch. Sirve para colocar el overlay y ajustar el volumen.
+        Para tener el sonido en el mezclador de OBS, marca «Controlar audio vía OBS» en la fuente.</p></li>
+    <li><b>Cierra el panel</b>
+      <p>Cuando ponga «Lo lleva el overlay de OBS», ya no hace falta. Vuelve a abrirlo solo para cambiar algo o lanzar una a mano.</p></li>
   </ol>
 
-  <a class="boton" href="panel.html?v=4">Abrir mi panel</a>
-  <p class="nota">Las predicciones solo salen mientras el dock está abierto, es decir, con OBS abierto, y por defecto solo cuando el canal está en directo.
+  <a class="boton" href="panel.html?v=5">Abrir mi panel</a>
+  <p class="nota">Con OBS abierto y el canal en directo, las predicciones salen solas. Cada dos meses, más o menos, Twitch pide volver a conectar: el panel te avisa.
     El resultado se decide al cerrar las apuestas, con un generador aleatorio, así que nadie puede saberlo antes.</p>
+  <p class="nota">No enseñes en el directo las direcciones del panel ni del overlay: quien las tenga puede lanzar y cancelar predicciones en tu canal.</p>
 </main>
 </body>
 </html>

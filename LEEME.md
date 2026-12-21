@@ -1,34 +1,36 @@
 # Predicciones automáticas para Twitch
 
-Cada X minutos (15 por defecto, con ± al azar) se crea una predicción nativa de Twitch: cara o cruz, o par o impar con 1 o 2 dados. El overlay enseña la tirada y el panel resuelve la predicción con ese resultado. Hecho para canales de colegas de Iker, igual que el [sub goal](../twitch-subgoal/LEEME.md).
+Cada X minutos (15 por defecto, con ± al azar) se crea una predicción nativa de Twitch: cara o cruz, o par o impar con 1 o 2 dados. El overlay enseña la tirada, con sonido, y la predicción se paga con ese resultado. Hecho para canales de colegas de Iker, igual que el [sub goal](../twitch-subgoal/LEEME.md).
 
-- `panel.html`: dock de OBS. Lleva el temporizador, crea, cierra, tira y resuelve las predicciones (Helix `predictions`, scope `channel:manage:predictions`).
-- `overlay.html`: fuente de navegador, 600 × 420. Solo es visible durante una ronda: apuestas en directo, moneda o dados en 3D y resultado.
+- `overlay.html`: fuente de navegador en OBS, 600 × 420. **Lleva las predicciones** y pinta la ronda.
+- `panel.html`: mando a distancia. Login de Twitch, configuración y botones. Se puede cerrar.
+- `motor.js`: el ciclo (crear, cerrar, sortear, pagar), quién manda y la sesión cifrada. Lo usan los dos.
+- `escena3d.js`: moneda y dados en 3D, con three.js empaquetado. **No se edita**: sale de `fuente/escena3d.js`.
+- `sonido.js`: sonidos fabricados con Web Audio, sin archivos.
+- `comun.js`: configuración, guion de la tirada (`TIRADA`), Firebase, azar sin sesgo y reloj que no se frena.
 - `index.html`: instrucciones para el streamer.
-- `comun.js`: configuración, Firebase y azar sin sesgo (`crypto.getRandomValues`).
 
 ## Cómo funciona
 
 1. Toca la siguiente ronda (`proxima`): si «solo en directo» está activado y el canal no lo está, se reintenta cada minuto.
-2. `POST /helix/predictions` con 2 opciones y la ventana de apuestas configurada. Se guarda la ronda en Firebase (`hogares/predic-<código>/ronda`).
-3. Mientras está abierta, cada 5 s se leen los puntos apostados para el overlay. Si el streamer la cancela desde Twitch, se detecta.
-4. Al acabar la ventana: `LOCKED`, y **entonces** se decide el resultado. Se escribe `fase: tirando` y el overlay anima la tirada (unos 4,6 s).
-5. `PATCH RESOLVED` con la opción ganadora. Se guarda en el historial y se programa la siguiente.
+2. `POST /helix/predictions` con 2 opciones. La ronda se guarda en Firebase (`hogares/predic-<código>/ronda`).
+3. Mientras está abierta, cada 5 s se leen los puntos apostados. Si alguien la cancela o la resuelve desde Twitch, se detecta.
+4. Al acabar la ventana: `LOCKED`, se comprueba que está cerrada y **entonces** se sortea.
+5. `PATCH RESOLVED` con la opción ganadora. Si falla, se reintenta cada 3 s; si ya estaba pagada, se da por buena.
 
-- Solo un panel manda: el que renueva `mando` cada 5 s. Si hay otro abierto, enseña un botón para tomar el control.
-- Si el panel se recarga a mitad de ronda, sigue donde iba: todo está en Firebase.
-- Si Twitch da error al crear (por ejemplo, ya hay otra predicción abierta), se reintenta en 1 minuto.
+**Quién manda.** Solo uno a la vez, el que renueva `mando` cada 5 s, por rango: overlay con sesión (2), panel con sesión (1), panel sin sesión (0, solo pruebas). Si el que manda calla 20 s, otro sigue la ronda donde iba. El panel no lanza nada si no manda: deja una `orden` y la cumple el que lo lleva.
 
-## Puesta en marcha
+**Sesión de Twitch.** El token se guarda en Firebase cifrado (AES-GCM). La llave va en la URL del overlay detrás de `#k=`, que no se envía a ningún servidor, y en el navegador del panel. Al volver a conectar no cambia la URL. Un overlay sin `#k=` (los de la versión 4) solo pinta.
 
-1. Publicado en GitHub Pages: repo `villariker25-hue/prediccion`.
-2. En Twitch no hay que registrar nada más: usa la app del sub goal y su misma URL de redirección
-   (`.../subgoal/panel.html`). Ese panel reconoce el login de predicciones (`state` que empieza por `predic-`) y lo reenvía aquí.
-   Por eso los dos repos tienen que seguir publicados en el mismo dominio.
-3. Mandar `https://villariker25-hue.github.io/prediccion/` al streamer.
+**Animación y sonido** siguen el mismo guion, `TIRADA` en `comun.js`. Si se cambia `fin`, hay que revisar `ESPERA_TIRADA` en `motor.js`. Sin WebGL se ve una versión sencilla.
 
-Al cambiar `comun.js`, sube el `?v=` de su `<script>` en panel.html y overlay.html para que OBS no use la versión en caché.
+## Cambiar cosas
+
+- Al tocar un `.js`, sube el `?v=` de su `<script>` en panel.html y overlay.html.
+- Para rehacer `escena3d.js`, en una carpeta aparte con `npm i three@0.188 esbuild` y una copia de `fuente/escena3d.js`:
+  `npx esbuild escena3d.js --bundle --minify --format=iife --legal-comments=inline --outfile=salida.js`
+- El login usa la app y la URL de redirección del sub goal (`.../subgoal/panel.html`), que reenvía aquí los `state` que empiezan por `predic-`. Los dos repos tienen que seguir en el mismo dominio.
 
 ## Probar en local
 
-Configuración `twitch-prediccion` en `.claude/launch.json` (puerto 5661). Con `panel.html?simular=1` se usa un Twitch de mentira que responde como la API real, con apuestas que van entrando: sirve para ver el ciclo entero sin cuenta.
+Configuración `twitch-prediccion` en `.claude/launch.json` (puerto 5661). `panel.html?simular=1` usa un Twitch de mentira que responde como la API real; la URL del overlay que da también lo lleva.
