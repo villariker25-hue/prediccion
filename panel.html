@@ -69,7 +69,7 @@
 </head>
 <body>
 <main>
-  <h1>🎲 Predicciones <small style="color:var(--suave);font-weight:400">v5</small> <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
+  <h1>🎲 Predicciones <small style="color:var(--suave);font-weight:400">v6</small> <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
 
   <div class="alerta" id="avisoSimulacion" hidden>
     Modo simulación: no se toca Twitch. Las predicciones y las apuestas son de mentira.
@@ -94,6 +94,7 @@
     <div class="fila">
       <button id="btnMoneda">🪙 Lanzar moneda</button>
       <button id="btnDados">🎲 Lanzar dados</button>
+      <button id="btnRuleta">🎡 Lanzar ruleta</button>
     </div>
     <button class="peligro" id="btnCancelar" hidden>Cancelar predicción (devuelve los puntos)</button>
     <div class="alerta mal" id="error" hidden></div>
@@ -116,12 +117,13 @@
   <details>
     <summary>Juegos</summary>
     <div>
-      <label>Qué se juega
-        <select data-cfg="juegos">
-          <option value="alternar">Alternar moneda y dados</option>
+      <label class="check"><input type="checkbox" data-cfg="conMoneda"> 🪙 Moneda (cara o cruz)</label>
+      <label class="check"><input type="checkbox" data-cfg="conDados"> 🎲 Dados (par o impar)</label>
+      <label class="check"><input type="checkbox" data-cfg="conRuleta"> 🎡 Ruleta (rojo, negro o 0)</label>
+      <label>Cómo se eligen
+        <select data-cfg="orden">
+          <option value="turnos">Por turnos</option>
           <option value="azar">Al azar</option>
-          <option value="moneda">Solo moneda (cara o cruz)</option>
-          <option value="dados">Solo dados (par o impar)</option>
         </select>
       </label>
       <label>Dados
@@ -132,6 +134,8 @@
       </label>
       <label>Título de la moneda (máx. 45) <input type="text" data-cfg="tituloMoneda" maxlength="45"></label>
       <label>Título de los dados (máx. 45) <input type="text" data-cfg="tituloDados" maxlength="45"></label>
+      <label>Título de la ruleta (máx. 45) <input type="text" data-cfg="tituloRuleta" maxlength="45"></label>
+      <p class="ayuda">Ruleta europea: 18 rojos, 18 negros y el 0, que sale 1 de cada 37 veces.</p>
     </div>
   </details>
 
@@ -145,8 +149,9 @@
       <label>Tamaño <span id="escalaTxt"></span><input type="range" data-cfg="escala" min="50" max="180" step="5"></label>
       <label>Volumen <span id="volumenTxt"></span><input type="range" data-cfg="volumen" min="0" max="100" step="5"></label>
       <div class="fila">
-        <button id="btnOirMoneda">🔊 Oír la moneda</button>
-        <button id="btnOirDados">🔊 Oír los dados</button>
+        <button data-oir="moneda">🔊 Moneda</button>
+        <button data-oir="dados">🔊 Dados</button>
+        <button data-oir="ruleta">🔊 Ruleta</button>
       </div>
     </div>
   </details>
@@ -155,7 +160,12 @@
     <summary>Overlay para OBS</summary>
     <div>
       <div class="vista"><iframe id="vista" title="Vista previa del overlay"></iframe></div>
-      <button id="btnPrueba">Probar animación (sin tocar Twitch)</button>
+      <p class="ayuda">Probar la animación, sin tocar Twitch:</p>
+      <div class="fila">
+        <button data-probar="moneda">🪙 Moneda</button>
+        <button data-probar="dados">🎲 Dados</button>
+        <button data-probar="ruleta">🎡 Ruleta</button>
+      </div>
       <label>URL del overlay (Fuente → Navegador, 600 × 420). Lleva él las predicciones
         <span class="url"><input type="text" id="urlOverlay" readonly><button data-copiar="urlOverlay">Copiar</button></span>
       </label>
@@ -175,9 +185,9 @@
   </details>
 </main>
 
-<script src="comun.js?v=5"></script>
-<script src="motor.js?v=5"></script>
-<script src="sonido.js?v=5"></script>
+<script src="comun.js?v=6"></script>
+<script src="motor.js?v=6"></script>
+<script src="sonido.js?v=6"></script>
 <script>
 const $ = id => document.getElementById(id);
 const URL_PANEL = urlBase() + "panel.html";
@@ -266,8 +276,8 @@ function pintar() {
   $("mando").textContent = enObs ? "Lo lleva el overlay de OBS. Puedes cerrar este panel."
     : tw ? "El overlay de OBS no está al mando. Si cierras este panel, se para: pon en OBS la URL del overlay de abajo."
     : "Cuando conectes Twitch, lo llevará solo el overlay de OBS.";
-  $("btnMoneda").disabled = $("btnDados").disabled = !!r || !tw || !!e.orden || !vivo;
-  $("btnPrueba").disabled = !!r || !!e.orden || !vivo;
+  $("btnMoneda").disabled = $("btnDados").disabled = $("btnRuleta").disabled = !!r || !tw || !!e.orden || !vivo;
+  for (const b of document.querySelectorAll("[data-probar]")) b.disabled = !!r || !!e.orden || !vivo;
   $("btnCancelar").hidden = !(r && r.fase === "abierta");
   $("error").hidden = !e.error;
   $("error").textContent = e.error || "";
@@ -287,7 +297,7 @@ function pintarHistorial(h) {
     const trozo = (et, texto) => { const n = document.createElement(et); n.textContent = texto; li.append(n); };
     trozo("span", new Date(x.t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }));
     trozo("b", x.manual ? "Resuelta a mano" : x.cancelada ? "Cancelada" : "Gana " + x.gana);
-    trozo("span", (x.juego === "moneda" ? "🪙" : "🎲 " + (x.dados || []).join("+")) + (x.prueba ? " · prueba" : "") + (x.puntos ? " · " + x.puntos + " pts" : ""));
+    trozo("span", ({ moneda: "🪙", ruleta: "🎡 " + (x.numero ?? "") }[x.juego] || "🎲 " + (x.dados || []).join("+")) + (x.prueba ? " · prueba" : "") + (x.puntos ? " · " + x.puntos + " pts" : ""));
     return li;
   }));
 }
@@ -328,10 +338,10 @@ for (const b of document.querySelectorAll("[data-copiar]")) {
 // ── Botones: se le piden a quien lleva el control ──
 $("btnMoneda").onclick = () => motor.pedir("moneda");
 $("btnDados").onclick = () => motor.pedir("dados");
-$("btnPrueba").onclick = () => motor.pedir("prueba");
+$("btnRuleta").onclick = () => motor.pedir("ruleta");
+for (const b of document.querySelectorAll("[data-probar]")) b.onclick = () => motor.pedir("prueba:" + b.dataset.probar);
 $("btnCancelar").onclick = () => { if (confirm("¿Cancelar la predicción? Twitch devuelve los puntos a todos.")) motor.pedir("cancelar"); };
-$("btnOirMoneda").onclick = () => sonarTirada("moneda", 1, motor.cfg().volumen || 70);
-$("btnOirDados").onclick = () => sonarTirada("dados", motor.cfg().numDados, motor.cfg().volumen || 70);
+for (const b of document.querySelectorAll("[data-oir]")) b.onclick = () => sonarTirada(b.dataset.oir, motor.cfg().numDados, motor.cfg().volumen || 70);
 
 // ── Login ──
 $("btnLogin").onclick = async () => {

@@ -16,10 +16,12 @@ const CFG_DEFECTO = {
   variacion: 3,          // ± minutos al azar para que no sea siempre igual
   ventana: 120,          // segundos con las apuestas abiertas (Twitch: 30–1800)
   soloEnDirecto: true,   // no lanzar si el canal no está en directo
-  juegos: "alternar",    // "moneda" | "dados" | "alternar" | "azar"
+  conMoneda: true, conDados: true, conRuleta: true,   // qué juegos entran
+  orden: "turnos",       // "turnos" | "azar"
   numDados: 2,           // 1 o 2; par/impar es sobre la suma
   tituloMoneda: "¿Cara o cruz?",
   tituloDados: "¿Los dados salen par o impar?",
+  tituloRuleta: "¿Rojo, negro o 0?",
   c1: "#9146ff",
   c2: "#ff4fd8",
   escala: 100,
@@ -33,13 +35,37 @@ const TIRADA = {
             asienta: 3.1, quieta: 3.72, levanta: 3.85, fin: 4.5 },
   dados:  { lanza: .4, retraso: .17, botes: [[1.0, 1], [1.55, .65], [1.93, .42], [2.2, .26], [2.38, .15], [2.5, .08]],
             levanta: 3.2, fin: 4.0 },
+  // La bola corre por el borde, cae, salta de casilla en casilla y se queda en la última.
+  ruleta: { vueltas: 10, baja: 4.9, botes: [[5.4, 1], [5.82, .75], [6.16, .55], [6.42, .38], [6.62, .24], [6.76, .14]],
+            acerca: 6.7, fin: 8.0 },
 };
 
 // Las dos opciones de cada juego, en el orden en que se crean en Twitch.
 const OPCIONES = {
   moneda: ["Cara", "Cruz"],
   dados: ["Par", "Impar"],
+  ruleta: ["Rojo", "Negro", "0"],
 };
+const JUEGOS = Object.keys(OPCIONES);
+
+// Ruleta europea: los números en el orden en que van en la rueda, en el sentido del reloj.
+const RUEDA = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+const ROJOS = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+const colorRuleta = n => n === 0 ? 2 : ROJOS.includes(n) ? 0 : 1;      // posición en OPCIONES.ruleta
+const COLORES_RULETA = ["#e0233b", "#34343f", "#12a150"];
+
+// Mezcla lo guardado con los valores por defecto. Hasta la versión 5 el juego iba en un solo
+// campo ("juegos"): se respeta lo que hubiera, y la ruleta queda apagada hasta que la activen.
+function leerCfg(guardada) {
+  const g = guardada || {}, c = Object.assign({}, CFG_DEFECTO, g), v = g.juegos;
+  if (v) {
+    if (g.conMoneda === undefined) c.conMoneda = v !== "dados";
+    if (g.conDados === undefined) c.conDados = v !== "moneda";
+    if (g.conRuleta === undefined) c.conRuleta = false;
+    if (g.orden === undefined) c.orden = v === "azar" ? "azar" : "turnos";
+  }
+  return c;
+}
 
 // ── Código del apartado ──────────────────────────────────────
 function codigoDeUrl() {

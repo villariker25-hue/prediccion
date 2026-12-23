@@ -26,6 +26,9 @@
 
   .escena { position: relative; height: calc(var(--k) * 186px); }
   .escena > canvas { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); pointer-events: none; z-index: 2; }
+  /* La ruleta ocupa todo el ancho: se funde por arriba para no pisar el título. */
+  .escena.ruleta > canvas { -webkit-mask: linear-gradient(transparent 41%, #000 53%, #000 96%, transparent), linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+                            -webkit-mask-composite: source-in; mask-composite: intersect; }
   #confeti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
   .tarjeta { position: relative; box-sizing: border-box; width: calc(var(--k) * 556px); }
   .titulo, .estado { position: relative; z-index: 1; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
@@ -47,15 +50,12 @@
   @keyframes late { 50% { transform: scale(1.09); } }
 
   /* ── Apuestas ── */
-  .tira { height: calc(var(--k) * 7px); border-radius: 9px; overflow: hidden; background: var(--c2); margin-bottom: calc(var(--k) * 9px); }
-  .tira i { display: block; height: 100%; width: 50%; background: var(--c1); box-shadow: 0 0 0 2px rgba(16,13,24,.9);
-            transition: width .9s cubic-bezier(.2,.9,.25,1); }
-  .opciones { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--k) * 10px); }
+  .tira { display: flex; gap: calc(var(--k) * 2px); height: calc(var(--k) * 7px); border-radius: 9px; overflow: hidden; margin-bottom: calc(var(--k) * 9px); }
+  .tira i { flex: 1 1 0; background: var(--c); transition: flex-grow .9s cubic-bezier(.2,.9,.25,1); }
+  .opciones { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: calc(var(--k) * 10px); }
   .opcion { border-radius: calc(var(--k) * 12px); padding: calc(var(--k) * 7px) calc(var(--k) * 10px);
-            background: color-mix(in srgb, var(--c) 20%, transparent); box-shadow: inset 0 0 0 2px var(--c);
+            background: color-mix(in srgb, var(--c) 20%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 86%, #fff);
             transition: transform .5s cubic-bezier(.2,.9,.25,1.5), opacity .4s, background .4s, box-shadow .4s; }
-  .opcion:nth-child(1) { --c: var(--c1); }
-  .opcion:nth-child(2) { --c: var(--c2); }
   .opcion .nombre { font-size: calc(var(--k) * 19px); font-weight: 800; line-height: 1.25; }
   .opcion .datos { font-size: calc(var(--k) * 13px); color: rgba(255,255,255,.85); font-variant-numeric: tabular-nums; }
   .opcion.pierde { opacity: .3; transform: scale(.94); }
@@ -71,15 +71,15 @@
   <div class="titulo" id="titulo"></div>
   <div class="estado" id="estado"></div>
   <div class="escena" id="escena"></div>
-  <div class="tira"><i id="tira"></i></div>
+  <div class="tira" id="tira"></div>
   <div class="opciones" id="opciones"></div>
   <canvas id="confeti"></canvas>
 </div>
 
-<script src="comun.js?v=5"></script>
-<script src="motor.js?v=5"></script>
-<script src="sonido.js?v=5"></script>
-<script src="escena3d.js?v=5"></script>
+<script src="comun.js?v=6"></script>
+<script src="motor.js?v=6"></script>
+<script src="sonido.js?v=6"></script>
+<script src="escena3d.js?v=6"></script>
 <script>
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -106,14 +106,18 @@ function prepararEscena() {
   try { tresD = new Escena3D($("escena"), ...medida); medidaPuesta = medida.join(); }
   catch { tresD = false; $("escena").classList.add("sencilla"); }
 }
-function montarEscena(r) {
+function coloresDe(r) {
   const c = motor.cfg();
+  return r.juego === "ruleta" ? COLORES_RULETA : [c.c1, c.c2];
+}
+function montarEscena(r) {
+  $("escena").classList.toggle("ruleta", r.juego === "ruleta");
   prepararEscena();
-  if (tresD) return tresD.montar({ juego: r.juego, numDados: r.numDados, c1: c.c1, c2: c.c2 });
+  if (tresD) return tresD.montar({ juego: r.juego, numDados: r.numDados, colores: coloresDe(r) });
   $("escena").replaceChildren(...Array.from({ length: r.juego === "dados" ? r.numDados || 1 : 1 }, () => {
     const d = document.createElement("div");
     d.className = "ficha gira";
-    d.textContent = r.juego === "dados" ? "🎲" : "🪙";
+    d.textContent = { dados: "🎲", moneda: "🪙", ruleta: "🎡" }[r.juego];
     return d;
   }));
 }
@@ -122,7 +126,7 @@ function animarTirada(r, ya) {
   if (tresD) return tresD.tirar(r.tirada, ya);
   setTimeout(() => [...$("escena").children].forEach((d, i) => {
     d.className = "ficha";
-    d.textContent = r.juego === "dados" ? r.tirada.dados[i] : r.opciones[r.tirada.lado].toUpperCase();
+    d.textContent = r.juego === "dados" ? r.tirada.dados[i] : r.juego === "ruleta" ? r.tirada.numero : r.opciones[r.tirada.lado].toUpperCase();
   }), Math.max(0, TIRADA[r.juego].fin * 1000 - ya));
 }
 
@@ -161,6 +165,7 @@ const formatoPuntos = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).re
 function textoResultado(r) {
   const gana = r.opciones[r.tirada.gana].toUpperCase(), d = r.tirada.dados;
   if (r.juego === "moneda") return `¡Sale ${gana}!`;
+  if (r.juego === "ruleta") return r.tirada.numero ? `${r.tirada.numero} · ¡${gana}!` : "¡Sale el 0!";
   return d.length > 1 ? `${d.join(" + ")} = ${d.reduce((a, b) => a + b, 0)} · ¡${gana}!` : `${d[0]} · ¡${gana}!`;
 }
 
@@ -179,12 +184,14 @@ function pintarOpciones(r, acabada) {
       el.append(n, d);
       return el;
     }));
+    $("tira").replaceChildren(...r.opciones.map(() => document.createElement("i")));
+    coloresDe(r).forEach((color, i) => { for (const x of [caja, $("tira")]) x.children[i].style.setProperty("--c", color); });
   }
-  const pct = total ? Math.round((ap[0].puntos || 0) / total * 100) : 50;
-  $("tira").style.width = pct + "%";
   [...caja.children].forEach((el, i) => {
     const a = ap[i] || {};
-    el.lastChild.textContent = total ? `${i ? 100 - pct : pct}% · ${formatoPuntos(a.puntos)} pts · ${a.usuarios || 0} ${a.usuarios === 1 ? "voto" : "votos"}` : "sin apuestas";
+    const pct = total ? Math.round((a.puntos || 0) / total * 100) : 0;
+    $("tira").children[i].style.flexGrow = total ? Math.max(.5, (a.puntos || 0) / total * 100) : 1;
+    el.lastChild.textContent = total ? `${pct}% · ${formatoPuntos(a.puntos)} pts · ${a.usuarios || 0} ${a.usuarios === 1 ? "voto" : "votos"}` : "sin apuestas";
     el.classList.toggle("gana", acabada && r.tirada.gana === i);
     el.classList.toggle("pierde", acabada && r.tirada.gana !== i);
   });
@@ -245,7 +252,7 @@ function pintar() {
       $("estado").textContent = acertaron ? `${acertaron === 1 ? "1 acertante se reparte" : acertaron + " acertantes se reparten"} ${formatoPuntos(total)} puntos` : "Resultado";
       if (resultadoDe !== r.id) {
         resultadoDe = r.id;
-        if (ya < finTirada + 1500) lanzarConfeti(r.tirada.gana ? c.c2 : c.c1);
+        if (ya < finTirada + 1500) lanzarConfeti(r.juego === "ruleta" && r.tirada.gana === 1 ? "#8d8d9e" : coloresDe(r)[r.tirada.gana]);
       }
     }
   }

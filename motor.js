@@ -4,7 +4,7 @@
 // Los demás escuchan. El panel pide cosas dejando una "orden" en Firebase.
 
 const TW_SCOPE = "channel:manage:predictions";
-const ESPERA_TIRADA = 5200;      // ms desde que se tira hasta que se paga: lo que dura la animación
+const esperaTirada = juego => TIRADA[juego].fin * 1000 + 700;   // ms hasta pagar: que acabe la animación
 const VENTANA_PRUEBA = 10;       // s de "apuestas" en la prueba sin Twitch
 const MANDO_CADUCA = 20000;      // sin latido durante este tiempo, otro puede tomar el control
 
@@ -45,7 +45,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
   let estado = {}, cargado = false;
   let tw = simular ? { id: "sim", login: "simulado", token: "" } : null;
   let sesionLeida = "", claveAjena = false;
-  const cfg = () => Object.assign({}, CFG_DEFECTO, estado.cfg);
+  const cfg = () => leerCfg(estado.cfg);
 
   // ── Guardar ──
   // El cambio se aplica aquí al momento, sin esperar a que vuelva de Firebase:
@@ -182,9 +182,12 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     return Date.now() + Math.max(30000, c.intervalo * 60000 + (v ? azar(2 * v + 1) - v : 0));
   }
   function elegirJuego(c) {
-    if (c.juegos === "moneda" || c.juegos === "dados") return c.juegos;
-    if (c.juegos === "azar") return azar(2) ? "dados" : "moneda";
-    return estado.ultimoJuego === "moneda" ? "dados" : "moneda";
+    const activos = [c.conMoneda && "moneda", c.conDados && "dados", c.conRuleta && "ruleta"].filter(Boolean);
+    if (!activos.length) return "moneda";
+    if (c.orden === "azar") return activos[azar(activos.length)];
+    // Por turnos: el primero activo que venga detrás del último que salió.
+    const desde = JUEGOS.indexOf(estado.ultimoJuego);
+    return activos.find(j => JUEGOS.indexOf(j) > desde) || activos[0];
   }
   function anotar(campo, texto) {        // solo escribe si cambia
     if ((estado[campo] || null) !== (texto || null)) return guardar({ [campo]: texto || null });
@@ -199,7 +202,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     }
     juego = juego || elegirJuego(c);
     const opciones = OPCIONES[juego];
-    const titulo = (juego === "moneda" ? c.tituloMoneda : c.tituloDados).slice(0, 45) || "¿Quién acierta?";
+    const titulo = { moneda: c.tituloMoneda, dados: c.tituloDados, ruleta: c.tituloRuleta }[juego].slice(0, 45) || "¿Quién acierta?";
     const ventana = prueba ? VENTANA_PRUEBA : Math.min(1800, Math.max(30, c.ventana));
     let id = "prueba-" + codigoNuevo(), ids = opciones.map((_, i) => id + "-" + i);
     if (!prueba) {
@@ -246,6 +249,9 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
       if (r.juego === "moneda") {
         const lado = azar(2);
         tirada = { lado, gana: lado };
+      } else if (r.juego === "ruleta") {
+        const numero = azar(37);
+        tirada = { numero, gana: colorRuleta(numero) };
       } else {
         const dados = Array.from({ length: r.numDados || 1 }, () => 1 + azar(6));
         tirada = { dados, gana: dados.reduce((a, b) => a + b, 0) % 2 };   // opción 0 = Par
@@ -285,6 +291,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
         puntos: (r.apuestas || []).reduce((s, a) => s + (a.puntos || 0), 0),
         gana: cancelada ? null : r.opciones[r.tirada.gana],
         dados: (!cancelada && r.tirada.dados) || [],
+        numero: !cancelada && r.juego === "ruleta" ? r.tirada.numero : null,
       },
     };
     for (const viejo of Object.keys(estado.historial || {}).sort().slice(0, -40)) cambios["historial/" + viejo] = null;
@@ -300,8 +307,9 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
       if (!r.prueba) await cambiarPrediccion(r, "CANCELED");
       return terminar(r, { cancelada: true });
     }
-    if (orden.que === "prueba") return lanzar(null, { prueba: true });
-    return lanzar(orden.que, { aMano: true });
+    const [que, juego] = orden.que.split(":");
+    if (que === "prueba") return lanzar(JUEGOS.includes(juego) ? juego : null, { prueba: true });
+    if (JUEGOS.includes(que)) return lanzar(que, { aMano: true });
   }
 
   // Ejecuta un paso sin solapar con otro. Si falla, se apunta el error y se espera un poco.
@@ -337,7 +345,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
       if (ahora >= r.fin + (r.prueba ? 0 : 1500)) paso(() => tirar(r));
       else if (!r.prueba && ahora - ultimaConsulta > 5000) { ultimaConsulta = ahora; paso(() => actualizarApuestas(r)); }
     } else if (r) {
-      if (ahora >= r.tiradaEn + ESPERA_TIRADA) paso(() => resolver(r));
+      if (ahora >= r.tiradaEn + esperaTirada(r.juego)) paso(() => resolver(r));
     } else if (tw && c.auto) {
       if (!estado.proxima) guardar({ proxima: calcularProxima(c) });
       else if (ahora >= estado.proxima) paso(() => lanzar());

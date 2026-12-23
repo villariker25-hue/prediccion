@@ -1,10 +1,10 @@
-// Moneda y dados en 3D. Se empaqueta con three.js en ../escena3d.js (ver LEEME.md).
-// Usa la constante global TIRADA (comun.js) para ir a la vez que el sonido.
+// Moneda, dados y ruleta en 3D. Se empaqueta con three.js en ../escena3d.js (ver LEEME.md).
+// Usa las constantes globales TIRADA, RUEDA, colorRuleta y COLORES_RULETA (comun.js).
 import {
   AmbientLight, BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Group,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator,
-  Quaternion, RepeatWrapping, RingGeometry, Scene, ShadowMaterial, SRGBColorSpace, ACESFilmicToneMapping,
-  TorusGeometry, Vector3, WebGLRenderer,
+  LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator,
+  Quaternion, RepeatWrapping, RingGeometry, Scene, ShadowMaterial, SphereGeometry, SRGBColorSpace, ACESFilmicToneMapping,
+  TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -131,6 +131,98 @@ function crearDado(color) {
   return g;
 }
 
+// ── Ruleta ──
+// Ángulos vistos desde arriba: 0 = delante (hacia la cámara) y crecen hacia la derecha.
+const PASO = 2 * PI / 37, R_NUM = 2.06, R_CASILLA = 1.66, R_CENTRO = 1.2, R_PISTA = 2.42, R_BOLA = .115;
+const anguloCasilla = numero => -RUEDA.indexOf(numero) * PASO;
+function dibujoRueda(g, n) {
+  const e = n / 2 / R_NUM;
+  g.translate(n / 2, n / 2);
+  RUEDA.forEach((num, i) => {
+    const a = PI / 2 + i * PASO;
+    g.fillStyle = ["#b3122a", "#121217", "#0b7a3b"][colorRuleta(num)];
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, n / 2, a - PASO / 2, a + PASO / 2); g.closePath(); g.fill();
+  });
+  g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); g.arc(0, 0, R_CASILLA * e, 0, 7); g.fill();
+  g.strokeStyle = "#e3b34a"; g.lineWidth = .014 * e;
+  RUEDA.forEach((_, i) => {
+    const a = PI / 2 + (i + .5) * PASO;
+    g.beginPath(); g.moveTo(Math.cos(a) * R_CASILLA * e, Math.sin(a) * R_CASILLA * e); g.lineTo(Math.cos(a) * n / 2, Math.sin(a) * n / 2); g.stroke();
+  });
+  for (const r of [R_CASILLA, R_NUM - .012]) { g.beginPath(); g.arc(0, 0, r * e, 0, 7); g.stroke(); }
+  g.fillStyle = "#fff"; g.font = `800 ${.25 * e}px Poppins, 'Segoe UI', sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  RUEDA.forEach((num, i) => {
+    const t = -i * PASO, r = (R_CASILLA + R_NUM) / 2 * e;
+    g.save(); g.translate(Math.sin(t) * r, Math.cos(t) * r); g.rotate(-t); g.fillText(num, 0, .01 * e); g.restore();
+  });
+}
+// Corona plana vista desde arriba, con la altura cambiando del borde interior al exterior.
+function corona(r0, r1, y0, y1, material) {
+  const geo = new RingGeometry(r0, r1, 148, 1), p = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), u = (Math.hypot(x, y) - r0) / (r1 - r0);
+    uv.setXY(i, .5 + x / R_NUM / 2, .5 + y / R_NUM / 2);
+    p.setZ(i, mezcla(y0, y1, u));
+  }
+  geo.rotateX(-PI / 2);
+  geo.computeVertexNormals();
+  const m = new Mesh(geo, material);
+  m.receiveShadow = true;
+  return m;
+}
+const torno = (puntos, material) => {
+  const m = new Mesh(new LatheGeometry(puntos.map(([x, y]) => new Vector2(x, y)), 128), material);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+};
+function crearRuleta() {
+  const madera = textura(lienzo(512, (g, n) => {
+    g.fillStyle = "#5a2a14"; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 260; i++) {
+      g.strokeStyle = `rgba(${i % 2 ? "20,6,0" : "170,90,45"},${.05 + Math.random() * .13})`; g.lineWidth = 1 + Math.random() * 3;
+      const y = Math.random() * n; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(n / 3, y + 14, n * .66, y - 14, n, y); g.stroke();
+    }
+  }), true);
+  madera.wrapS = madera.wrapT = RepeatWrapping; madera.repeat.set(6, 1);
+  const barniz = { map: madera, roughness: .24, metalness: 0, envMapIntensity: 1, side: DoubleSide };
+  const oro = { color: "#eeb63c", metalness: 1, roughness: .24, envMapIntensity: 1.25 };
+  const todo = new Group(), rotor = new Group();
+  todo.add(torno([[2.3, 0], [2.72, .1], [2.92, .42], [2.9, .56], [2.8, .6], [2.68, .58], [2.6, .44], [2.34, .3], [2.09, .16]], new MeshStandardMaterial(barniz)));
+  for (const [r, y, g] of [[2.8, .6, .028], [2.6, .44, .014]]) {
+    const a = new Mesh(new TorusGeometry(r, g, 10, 160), new MeshStandardMaterial(oro));
+    a.rotation.x = PI / 2; a.position.y = y; todo.add(a);
+  }
+  for (let i = 0; i < 8; i++) {                    // los rombos donde tropieza la bola
+    const a = (i + .5) * PI / 4, d = new Mesh(new SphereGeometry(.06, 12, 8), new MeshStandardMaterial(oro));
+    d.scale.set(.55, .6, i % 2 ? 1.6 : .8); d.position.set(Math.sin(a) * 2.27, .275, Math.cos(a) * 2.27); d.rotation.y = a; d.castShadow = true;
+    todo.add(d);
+  }
+  const casillas = new MeshStandardMaterial({ map: textura(lienzo(2048, dibujoRueda), true), roughness: .32, envMapIntensity: .8 });
+  rotor.add(corona(R_CASILLA, R_NUM, .1, .17, casillas), corona(R_CENTRO, R_CASILLA, .02, .02, casillas));
+  const tabique = new BoxGeometry(.022, .13, R_CASILLA - R_CENTRO), metal = new MeshStandardMaterial(oro);
+  for (let i = 0; i < 37; i++) {
+    const a = (i + .5) * PASO, t = new Mesh(tabique, metal), r = (R_CENTRO + R_CASILLA) / 2;
+    t.position.set(Math.sin(a) * r, .065, Math.cos(a) * r); t.rotation.y = a; rotor.add(t);
+  }
+  rotor.add(torno([[R_CENTRO + .02, .02], [R_CENTRO, .15], [.95, .24], [.42, .36], [.3, .38]], new MeshStandardMaterial(barniz)));
+  rotor.add(torno([[.34, .36], [.3, .44], [.13, .5], [.1, .74], [.17, .82], [.13, .93], [0, .97]], new MeshStandardMaterial(oro)));
+  for (let i = 0; i < 4; i++) {
+    const b = new Group(), brazo = new Mesh(new CylinderGeometry(.03, .04, .5, 12), metal), pomo = new Mesh(new SphereGeometry(.07, 16, 12), metal);
+    brazo.rotation.x = PI / 2; brazo.position.z = .33; pomo.position.z = .6; brazo.castShadow = pomo.castShadow = true;
+    b.add(brazo, pomo); b.position.y = .66; b.rotation.y = i * PI / 2; rotor.add(b);
+  }
+  todo.add(rotor);
+  // La bola y su estela.
+  todo.userData = { rotor, bolas: Array.from({ length: 7 }, (_, i) => {
+    const m = new Mesh(new SphereGeometry(R_BOLA, 24, 16), new MeshStandardMaterial({ color: "#ffffff", roughness: .15, envMapIntensity: 1.1,
+      transparent: i > 0, opacity: i ? .34 * (1 - i / 7) : 1, depthWrite: !i }));
+    m.castShadow = !i;
+    todo.add(m);
+    return m;
+  }) };
+  return todo;
+}
+
 // Oscurece un color: los puntos del dado sobre blanco y el esmalte bajo el dibujo.
 function oscuro(hex, cuanto = .55) {
   const n = parseInt(hex.slice(1), 16);
@@ -151,6 +243,7 @@ export class Escena3D {
     this.camara = new PerspectiveCamera(30, ancho / alto, .1, 50);
     this.camara.position.set(0, 8.1, 6.4);
     this.camara.lookAt(0, .35, 0);
+    this.encuadre = this.camara.position.clone();
     this.alza = Math.atan2(6.4, 7.75);           // lo que hay que inclinar algo tumbado para que mire a la cámara
     this.escena.add(new AmbientLight("#fff", .15));
     const sol = new DirectionalLight("#fff6e0", 1.9);
@@ -180,7 +273,8 @@ export class Escena3D {
     this.camara.aspect = ancho / alto;
     this.camara.setViewOffset(ancho, alto, 0, -abajo, ancho, alto);
   }
-  montar({ juego, numDados, c1, c2 }) {
+  montar({ juego, numDados, colores }) {
+    const [c1, c2] = colores;
     for (const p of this.piezas) {
       this.escena.remove(p);
       p.traverse(o => {
@@ -188,15 +282,18 @@ export class Escena3D {
         for (const m of [].concat(o.material || [])) { for (const k of ["map", "bumpMap", "metalnessMap"]) if (m[k]) m[k].dispose(); m.dispose(); }
       });
     }
-    this.juego = juego; this.colores = [c1, c2]; this.tirada = null;
-    this.piezas = juego === "moneda" ? [crearMoneda(c1, c2)]
+    this.juego = juego; this.colores = colores; this.tirada = null;
+    this.camara.position.copy(this.encuadre); this.camara.lookAt(0, .35, 0);
+    this.piezas = juego === "ruleta" ? [crearRuleta()] : juego === "moneda" ? [crearMoneda(c1, c2)]
       : Array.from({ length: numDados || 1 }, (_, i) => crearDado(oscuro(i ? c2 : c1)));
     this.piezas.forEach(p => this.escena.add(p));
+    this.giroRueda = Math.random() * 2 * PI; this.giroBola = Math.random() * 2 * PI;
     this.montadaEn = performance.now();
     this.mover();
   }
   tirar(tirada, ya = 0) {
     this.salida = this.piezas.map(p => ({ p: p.position.clone(), q: p.quaternion.clone() }));
+    if (this.juego === "ruleta") this.planRuleta(tirada.numero);
     this.tirada = tirada;
     this.tiradaEn = performance.now() - ya;
     // Rumbo de cada tirada: solo adorno, el resultado ya viene decidido.
@@ -210,7 +307,8 @@ export class Escena3D {
   }
   mover(forzado) {
     const t = forzado ?? (this.tirada ? (performance.now() - this.tiradaEn) / 1000 : -1);
-    if (!this.tirada) this.flotar((performance.now() - this.montadaEn) / 1000);
+    if (this.juego === "ruleta") this.moverRuleta(t, (performance.now() - this.montadaEn) / 1000);
+    else if (!this.tirada) this.flotar((performance.now() - this.montadaEn) / 1000);
     else if (this.juego === "moneda") this.moverMoneda(t);
     else this.moverDados(t);
     this.moverAros(this.tirada ? t - TIRADA[this.juego].fin : -1);
@@ -229,6 +327,42 @@ export class Escena3D {
         p.quaternion.copy(giro(new Vector3(.5, 1, .25).normalize(), s * (i ? -.9 : .9) + i)).multiply(giro(X, s * .55 + i * 2));
       }
     });
+  }
+  // Todo se calcula hacia atrás: la casilla que ha salido acaba delante, con la bola dentro.
+  planRuleta(numero) {
+    const vuelta = 2 * PI, resto = x => ((x % vuelta) + vuelta) % vuelta, casilla = anguloCasilla(numero);
+    const rueda = this.ruedaAhora, bola = this.bolaAhora;
+    const avance = vuelta + resto(-casilla - rueda);                  // la rueda da entre una y dos vueltas más
+    // La bola va al revés que la rueda, y sale de donde estaba.
+    const contra = TIRADA.ruleta.vueltas * vuelta + resto(bola - rueda - casilla);
+    this.plan = { casilla, fin: rueda + avance, avance, contra };
+  }
+  moverRuleta(t, s) {
+    const L = TIRADA.ruleta, { rotor, bolas } = this.piezas[0].userData, quieta = L.botes[L.botes.length - 1][0], primero = L.botes[0][0];
+    const entra = lim(rebasa(s / .7), .001, 2);
+    this.piezas[0].scale.setScalar(entra);
+    const rueda = tt => tt < 0 ? this.giroRueda + s * .5 : this.plan.fin - this.plan.avance * (1 - lim(tt / L.fin)) ** 1.7;
+    const bola = tt => {
+      if (tt < 0) return { a: this.giroBola - (s + tt - t) * .9, r: R_PISTA, y: .345 + R_BOLA * .9 };
+      const u = lim(1 - tt / quieta), a = rueda(tt) + this.plan.casilla + this.plan.contra * u ** 1.6;
+      const cae = suave((tt - L.baja) / (primero - L.baja)), dentro = suave((tt - primero) / (quieta - primero));
+      const hondo = R_BOLA + .03;
+      const r = tt < primero ? mezcla(R_PISTA, 2.2, cae) : mezcla(2.2, 1.5, dentro ** .6);
+      const y = tt < primero ? mezcla(.345 + R_BOLA * .9, .235 + R_BOLA, cae) : mezcla(.235 + R_BOLA, hondo, lim(dentro * 2.2)) + alturaBotes(tt, L.botes) * .85;
+      return { a, r, y };
+    };
+    this.ruedaAhora = rueda(t);
+    rotor.rotation.y = this.ruedaAhora;
+    this.bolaAhora = bola(t).a;
+    bolas.forEach((m, i) => {
+      const b = bola(t < 0 ? t : Math.max(0, t - i * .011));
+      m.position.set(Math.sin(b.a) * b.r, b.y, Math.cos(b.a) * b.r);
+      m.visible = !i || (t > 0 && t < quieta);
+    });
+    // La cámara sigue la bola de lejos y al final se acerca a la casilla.
+    const z = suave((t - L.acerca) / (L.fin - L.acerca));
+    this.camara.position.set(0, mezcla(5.15, 2.95, z), mezcla(8.35, 4.25, z));
+    this.camara.lookAt(0, .1, mezcla(.36, 1.6, z));
   }
   moverMoneda(t) {
     const M = TIRADA.moneda, p = this.piezas[0], ini = this.salida[0], az = this.azarVisual[0];
@@ -297,10 +431,10 @@ export class Escena3D {
       const u = (s + .12 - i * .16) / .85;
       a.visible = u > 0 && u < 1;
       if (!a.visible) return;
-      a.material.color.set(this.colores[this.tirada.gana]);
+      a.material.color.set(this.juego === "ruleta" && this.tirada.gana === 1 ? "#c9c9d6" : this.colores[this.tirada.gana]);
       a.material.opacity = (1 - u) ** 1.5 * .9;
       a.scale.setScalar(1.2 + 1.35 * (1 - (1 - u) ** 3));
-      a.position.set(0, 1, -.6);
+      if (this.juego === "ruleta") a.position.set(0, .3, 1.5); else a.position.set(0, 1, -.6);
       a.quaternion.copy(this.camara.quaternion);
     });
   }
