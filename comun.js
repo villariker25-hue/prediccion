@@ -11,7 +11,7 @@ const FB_API_KEY = "AIzaSyDdB36I8wdRiHkBwOi-HqMnCd_CRBd2NAI";
 const FB_DB      = "https://gastos-casa-2b557-default-rtdb.europe-west1.firebasedatabase.app";
 
 // Súbela con cada cambio (y el ?v= de los HTML): las páginas abiertas con una menor se recargan solas.
-const VERSION = 7;
+const VERSION = 8;
 
 const CFG_DEFECTO = {
   auto: true,            // lanzar predicciones solas
@@ -50,6 +50,9 @@ const OPCIONES = {
   ruleta: ["Rojo", "Negro", "0"],
 };
 const JUEGOS = Object.keys(OPCIONES);
+// Nombre con el que cada opción viaja a Twitch, si es distinto del de pantalla.
+// Una opción que se llame solo "0" es arriesgada: puede tomarse por vacía.
+const enTwitch = opcion => opcion === "0" ? "Cero (0)" : opcion;
 
 // Ruleta europea: los números en el orden en que van en la rueda, en el sentido del reloj.
 const RUEDA = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];

@@ -136,7 +136,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     });
     if (r.status === 401) { caducarSesion(); throw Object.assign(new Error("sesión de Twitch caducada"), { status: 401 }); }
     const datos = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(datos.message || "Twitch " + r.status), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(`${datos.message || "sin explicación"} (error ${r.status})`), { status: r.status });
     return datos;
   }
   const cambiarPrediccion = (r, status, extra = {}) =>
@@ -207,9 +207,14 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     let id = "prueba-" + codigoNuevo(), ids = opciones.map((_, i) => id + "-" + i);
     if (!prueba) {
       const p = (await helix("predictions", "POST", { broadcaster_id: tw.id, title: titulo, prediction_window: ventana,
-        outcomes: opciones.map(title => ({ title })) })).data[0];
+        outcomes: opciones.map(o => ({ title: enTwitch(o) })) })).data[0];
       id = p.id;
-      ids = opciones.map(t => p.outcomes.find(o => o.title === t).id);
+      const igual = t => String(t).trim().toLowerCase();
+      ids = opciones.map(o => (p.outcomes.find(x => igual(x.title) === igual(enTwitch(o))) || {}).id);
+      if (ids.includes(undefined)) {             // sin saber cuál es cuál no se puede pagar: se devuelven los puntos
+        await helix("predictions", "PATCH", { broadcaster_id: tw.id, id, status: "CANCELED" });
+        throw new Error("ha cambiado el nombre de las opciones: " + p.outcomes.map(x => x.title).join(" / "));
+      }
     }
     fallosPago = 0;
     await guardar({
@@ -324,7 +329,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
       if (!rondaEnCurso()) await guardar({ proxima: Date.now() + 60000 });
       await anotar("error", /active prediction|already (active|has)/i.test(texto)
         ? "Ya hay una predicción abierta en el canal. Se volverá a intentar en 1 minuto."
-        : "Fallo con Twitch, se reintenta solo: " + texto);
+        : (rondaEnCurso() ? "Fallo con Twitch, se reintenta solo: " : "No se ha podido lanzar. Twitch dice: ") + texto);
     } finally { ocupado = false; alCambiar(); }
   }
 
