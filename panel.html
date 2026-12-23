@@ -69,7 +69,7 @@
 </head>
 <body>
 <main>
-  <h1>🎲 Predicciones <small style="color:var(--suave);font-weight:400">v6</small> <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
+  <h1>🎲 Predicciones <small style="color:var(--suave);font-weight:400">v7</small> <span class="estado" style="margin-left:auto"><i class="punto" id="ptoNube"></i><span id="txtNube">Conectando…</span></span></h1>
 
   <div class="alerta" id="avisoSimulacion" hidden>
     Modo simulación: no se toca Twitch. Las predicciones y las apuestas son de mentira.
@@ -185,9 +185,10 @@
   </details>
 </main>
 
-<script src="comun.js?v=6"></script>
-<script src="motor.js?v=6"></script>
-<script src="sonido.js?v=6"></script>
+<script src="firebase.js?v=7"></script>
+<script src="comun.js?v=7"></script>
+<script src="motor.js?v=7"></script>
+<script src="sonido.js?v=7"></script>
 <script>
 const $ = id => document.getElementById(id);
 const URL_PANEL = urlBase() + "panel.html";
@@ -272,12 +273,15 @@ function pintar() {
 
   // Quién lo lleva
   const vivo = motor.mandoVivo(), enObs = vivo && e.mando.rango === 2;
-  $("ptoMando").className = CLASES[enObs ? "ok" : tw ? "aviso" : ""];
-  $("mando").textContent = enObs ? "Lo lleva el overlay de OBS. Puedes cerrar este panel."
+  const viejo = enObs && !(e.mando.v >= VERSION);
+  $("ptoMando").className = CLASES[viejo ? "mal" : enObs ? "ok" : tw ? "aviso" : ""];
+  $("mando").textContent = viejo ? "OBS tiene abierta una versión antigua y fallará con lo nuevo. En OBS: clic derecho en la fuente del overlay → Propiedades → «Actualizar la caché de la página actual»."
+    : enObs ? "Lo lleva el overlay de OBS. Puedes cerrar este panel."
     : tw ? "El overlay de OBS no está al mando. Si cierras este panel, se para: pon en OBS la URL del overlay de abajo."
     : "Cuando conectes Twitch, lo llevará solo el overlay de OBS.";
-  $("btnMoneda").disabled = $("btnDados").disabled = $("btnRuleta").disabled = !!r || !tw || !!e.orden || !vivo;
-  for (const b of document.querySelectorAll("[data-probar]")) b.disabled = !!r || !!e.orden || !vivo;
+  $("btnMoneda").disabled = $("btnDados").disabled = !!r || !tw || !!e.orden || !vivo;
+  $("btnRuleta").disabled = viejo || $("btnMoneda").disabled;
+  for (const b of document.querySelectorAll("[data-probar]")) b.disabled = viejo || !!r || !!e.orden || !vivo;
   $("btnCancelar").hidden = !(r && r.fase === "abierta");
   $("error").hidden = !e.error;
   $("error").textContent = e.error || "";

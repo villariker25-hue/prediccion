@@ -87,7 +87,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     const puedo = mio || !mandoVivo() || rango > (estado.mando.rango || 0);
     if (!puedo || ahora - ultimoLatido < (mio ? 5000 : 1500)) return;
     ultimoLatido = ahora;
-    nube(codigo, "PATCH", "", { mando: { id: miId, t: ahora, rango } }).catch(() => {});
+    nube(codigo, "PATCH", "", { mando: { id: miId, t: ahora, rango, v: VERSION } }).catch(() => {});
   }
 
   // ── Sesión ──
@@ -310,6 +310,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     const [que, juego] = orden.que.split(":");
     if (que === "prueba") return lanzar(JUEGOS.includes(juego) ? juego : null, { prueba: true });
     if (JUEGOS.includes(que)) return lanzar(que, { aMano: true });
+    return anotar("error", "OBS no conoce ese juego: actualiza la fuente del overlay.");
   }
 
   // Ejecuta un paso sin solapar con otro. Si falla, se apunta el error y se espera un poco.
@@ -327,10 +328,21 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     } finally { ocupado = false; alCambiar(); }
   }
 
+  // Al abrir el panel nuevo, el overlay que ya estaba en OBS se pone al día él solo.
+  // Nunca a mitad de una predicción, y como mucho una vez cada 5 minutos.
+  function ponerseAlDia() {
+    if (!esOverlay || !(estado.version > VERSION) || rondaEnCurso() || ocupado) return;
+    const u = new URL(location.href), ultima = Number(u.searchParams.get("r")) || 0;
+    if (Date.now() - ultima < 300000) return;
+    u.searchParams.set("r", Date.now());         // dirección distinta: que no salga la copia en caché
+    location.replace(u.href);
+  }
+
   let ordenVista = "", ordenDesde = 0, proximaRevision = Date.now() + 3600000;
   function tic() {
     alCambiar();
     if (!cargado) return;
+    ponerseAlDia();
     mirarMando();
     latir();
     const ahora = Date.now(), o = estado.orden;
@@ -357,6 +369,7 @@ function crearMotor({ codigo, clave = "", tipo, simular = false, alCambiar = () 
     if (!cargado) {
       cargado = true;
       if (!estado.cfg && !esOverlay) guardar({ cfg: CFG_DEFECTO });
+      if (tipo === "panel" && !(estado.version >= VERSION)) guardar({ version: VERSION });
       if (tipo !== "vista") leerSesion().then(revisarSesion);
     }
     if (tipo !== "vista") { mirarMando(); leerSesion(); }

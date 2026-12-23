@@ -10,6 +10,9 @@ const TWITCH_REDIRECT  = "https://villariker25-hue.github.io/subgoal/panel.html"
 const FB_API_KEY = "AIzaSyDdB36I8wdRiHkBwOi-HqMnCd_CRBd2NAI";
 const FB_DB      = "https://gastos-casa-2b557-default-rtdb.europe-west1.firebasedatabase.app";
 
+// Súbela con cada cambio (y el ?v= de los HTML): las páginas abiertas con una menor se recargan solas.
+const VERSION = 7;
+
 const CFG_DEFECTO = {
   auto: true,            // lanzar predicciones solas
   intervalo: 15,         // minutos entre predicciones
@@ -130,55 +133,25 @@ async function nube(codigo, metodo, sub = "", cuerpo = null, reintento = false) 
   return r.json();
 }
 
-// Escucha en directo el apartado (streaming REST con EventSource).
-// alCambiar(estado) se llama con el estado completo tras cada cambio.
+// Escucha en directo el apartado, por WebSocket (ver fuente/firebase.js). Antes era con
+// EventSource, y cada página gastaba una de las seis conexiones que el navegador permite
+// por servidor: con varias herramientas abiertas, dejaban de responder.
+// alCambiar(estado) recibe siempre el mismo objeto, y solo se toca lo que ha cambiado en
+// la nube: así no se pisa un cambio propio que aún está subiendo.
 function escuchar(codigo, alCambiar, alEstado = () => {}) {
-  let estado = {}, fuente = null, turno = 0;
-  let ultimaSenal = Date.now(), abiertaEn = 0;
-
-  function aplicar(ruta, datos, esPatch) {
-    if (esPatch) {                 // un patch son varios "put" bajo la ruta
-      for (const [k, v] of Object.entries(datos || {})) aplicar(ruta + "/" + k, v, false);
-      return;
+  const estado = {}, esNodo = x => x && typeof x === "object" && !Array.isArray(x);
+  let antes = {};
+  function fundir(aqui, viejo, nuevo) {
+    for (const k of new Set([...Object.keys(viejo), ...Object.keys(nuevo)])) {
+      if (JSON.stringify(viejo[k]) === JSON.stringify(nuevo[k])) continue;
+      if (!(k in nuevo)) delete aqui[k];
+      else if (esNodo(viejo[k]) && esNodo(nuevo[k]) && esNodo(aqui[k])) fundir(aqui[k], viejo[k], nuevo[k]);
+      else aqui[k] = structuredClone(nuevo[k]);
     }
-    const partes = ruta.split("/").filter(Boolean);
-    if (!partes.length) { estado = datos || {}; return; }
-    let nodo = estado;
-    for (const p of partes.slice(0, -1)) nodo = nodo[p] = (nodo[p] && typeof nodo[p] === "object") ? nodo[p] : {};
-    const ult = partes[partes.length - 1];
-    if (datos === null) delete nodo[ult];
-    else nodo[ult] = datos;
   }
-
-  async function abrir(forzar) {
-    const mio = ++turno;
-    ultimaSenal = abiertaEn = Date.now();
-    if (fuente) fuente.close();
-    let t;
-    try { t = await tokenFirebase(forzar); } catch { return alEstado(false); }    // lo reintenta el vigilante
-    if (mio !== turno) return;
-    const f = fuente = new EventSource(`${FB_DB}/hogares/predic-${codigo}.json?auth=${t}`);
-    f.onopen = () => { ultimaSenal = Date.now(); alEstado(true); };
-    f.onerror = () => alEstado(false);
-    f.addEventListener("keep-alive", () => ultimaSenal = Date.now());
-    for (const tipo of ["put", "patch"]) {
-      f.addEventListener(tipo, e => {
-        ultimaSenal = Date.now();
-        const m = JSON.parse(e.data);
-        aplicar(m.path, m.data, tipo === "patch");
-        alCambiar(estado);
-      });
-    }
-    f.addEventListener("auth_revoked", () => abrir(true));
-    f.addEventListener("cancel", () => { ultimaSenal = 0; });
-  }
-
-  abrir(false);
-  // Vigilante: Firebase da señales cada 30 s. Si calla (wifi caído, PC suspendido),
-  // se abre de nuevo. Y cada 50 min se renueva, porque el token dura 1 h.
-  cadaRato(5000, () => {
-    const callada = Date.now() - ultimaSenal > 75000, cerrada = !fuente || fuente.readyState === 2;
-    if (Date.now() - abiertaEn > 50 * 60 * 1000) abrir(true);
-    else if (callada || (cerrada && Date.now() - abiertaEn > 10000)) abrir(cerrada);
-  });
+  crearFirebase(FB_API_KEY, FB_DB, "hogares/predic-" + codigo, "predic").escuchar(nuevo => {
+    fundir(estado, antes, nuevo);
+    antes = nuevo;
+    alCambiar(estado);
+  }, alEstado, () => {});
 }

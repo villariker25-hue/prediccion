@@ -26,6 +26,10 @@ Cada X minutos (15 por defecto, con ± al azar) se crea una predicción nativa d
 
 **Ruleta.** Se sortea un número del 0 al 36 (`azar(37)`) y de él sale el color: 18 rojos, 18 negros y el 0. La animación se calcula hacia atrás para que esa casilla acabe delante con la bola dentro. En canales anteriores a la versión 6 viene apagada (`leerCfg`).
 
+**Actualización sola (v7).** `VERSION` en `comun.js`: al abrir un panel nuevo se apunta en Firebase, y el overlay de OBS que lleve una menor se recarga solo cuando no hay ronda. Los overlays de antes de la v7 no saben hacerlo: el panel avisa y hay que refrescar la fuente a mano una vez.
+
+**Conexión.** Se escucha por WebSocket con `firebase.js` (se genera desde `fuente/firebase.js`, igual que en `twitch-extensible`). No volver a EventSource: agota las ~6 conexiones por servidor del navegador.
+
 ## Cambiar cosas
 
 - Al tocar un `.js`, sube el `?v=` de su `<script>` en panel.html y overlay.html.
